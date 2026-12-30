@@ -1,0 +1,84 @@
+plugins {
+    id 'multiloader-loader'
+    id 'net.neoforged.moddev.legacyforge'
+    id 'com.gradleup.shadow'
+}
+
+mixin {
+    add(sourceSets.main, "${mod_id}.refmap.json")
+
+    config("${mod_id}.mixins.json")
+}
+
+legacyForge {
+    version = "${minecraft_version}-${forge_version}"
+
+    validateAccessTransformers = true
+
+    def at = project(':common').file('src/main/resources/META-INF/accesstransformer.cfg')
+    if (at.exists()) {
+        accessTransformers = ["src/main/resources/META-INF/accesstransformer.cfg"]
+    }
+    parchment {
+        minecraftVersion = parchment_minecraft
+        mappingsVersion = parchment_version
+    }
+    runs {
+        client {
+            client()
+        }
+        data {
+            data()
+            programArguments.addAll '--mod', project.mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
+        }
+        server {
+            server()
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+sourceSets.main.resources.srcDir 'src/generated/resources'
+
+dependencies {
+    compileOnly project(":common")
+    annotationProcessor("org.spongepowered:mixin:0.8.5-SNAPSHOT:processor")
+}
+
+jar {
+    finalizedBy('reobfJar')
+    manifest.attributes([
+            "MixinConfigs": "${mod_id}.mixins.json"
+    ])
+}
+
+dependencies {
+    // 開発環境の起動用(配布 jar には relocate して取り込む)
+    additionalRuntimeClasspath "org.yaml:snakeyaml:${snakeyaml_version}"
+}
+
+// Mixin の refmap は jar タスクにだけ追加されるので、そこから取り込む
+tasks.named('shadowJar') {
+    dependsOn tasks.named('jar')
+    from(tasks.named('jar').flatMap { it.archiveFile }.map { zipTree(it) })
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+// 配布するのは、relocate した jar を難読化名に戻したもの
+obfuscation {
+    reobfuscate(tasks.named('shadowJar'), sourceSets.main) {
+        archiveClassifier = ''
+    }
+}
+tasks.named('jar') { archiveClassifier = 'slim' }
+tasks.named('reobfJar') { enabled = false }
+tasks.named('assemble') { dependsOn 'reobfShadowJar' }
+
+if (project.hasProperty('e2e')) {
+    apply from: rootProject.file('e2e/forge.gradle')
+}

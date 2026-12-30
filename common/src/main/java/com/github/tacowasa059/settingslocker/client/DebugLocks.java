@@ -1,0 +1,47 @@
+package com.github.tacowasa059.settingslocker.client;
+
+import com.github.tacowasa059.settingslocker.config.ForcedValues;
+import com.github.tacowasa059.settingslocker.config.SettingsData;
+import net.minecraft.client.Minecraft;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/** F1 / F3 / F3+B / F3+H の状態の固定と復元。版ごとの差はここに集める。 */
+final class DebugLocks {
+    private static final ForcedValues<String, Boolean> FORCED = new ForcedValues<>(DebugLocks::get, DebugLocks::set);
+    private static final String[] PATHS = {"key.debugF1", "key.debugF3", "key.debugF3+B", "key.debugF3+H"};
+
+    static void apply(SettingsData data) {
+        Map<String, Boolean> wanted = new HashMap<>();
+        for (String path : PATHS) {
+            String value = data.get(path, "value");
+            if (value != null && data.isLocked(path)) wanted.put(path, Boolean.parseBoolean(value));
+        }
+        FORCED.apply(wanted);
+    }
+
+    static void restore() {
+        FORCED.restore();
+    }
+
+    private static boolean get(String path) {
+        Minecraft minecraft = Minecraft.getInstance();
+        return switch (path) {
+            case "key.debugF1" -> minecraft.options.hideGui;
+            case "key.debugF3" -> minecraft.options.renderDebug;
+            case "key.debugF3+B" -> minecraft.getEntityRenderDispatcher().shouldRenderHitBoxes();
+            default -> minecraft.options.advancedItemTooltips;
+        };
+    }
+
+    private static void set(String path, boolean value) {
+        Minecraft minecraft = Minecraft.getInstance();
+        switch (path) {
+            case "key.debugF1" -> minecraft.options.hideGui = value;
+            case "key.debugF3" -> minecraft.options.renderDebug = value;
+            case "key.debugF3+B" -> minecraft.getEntityRenderDispatcher().setRenderHitBoxes(value);
+            default -> minecraft.options.advancedItemTooltips = value;
+        }
+    }
+}

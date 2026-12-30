@@ -1,0 +1,30 @@
+// -Pe2e のときだけ読み込む。配布 jar には含めない。
+sourceSets {
+    e2e {
+        java.srcDirs = [rootProject.file('e2e/java'), rootProject.file('e2e/fabric/java')]
+        resources.srcDirs = [rootProject.file('e2e/fabric/resources')]
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
+    }
+}
+
+loom {
+    mods {
+        settingslocker {
+            sourceSet sourceSets.main
+        }
+        settingslocker_e2e {
+            sourceSet sourceSets.e2e
+        }
+    }
+    runs {
+        client {
+            source sourceSets.e2e
+            runDir 'run/e2e-client'
+            programArgs '--username', 'E2E-Tester'
+        }
+        server {
+            runDir 'run/e2e-server'
+        }
+    }
+}

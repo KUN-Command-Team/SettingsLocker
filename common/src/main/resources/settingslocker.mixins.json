@@ -1,0 +1,19 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.github.tacowasa059.settingslocker.mixin",
+  "refmap": "${mod_id}.refmap.json",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [],
+  "client": [
+    "AbstractWidgetMixin",
+    "KeyEntryMixin",
+    "KeyboardHandlerMixin",
+    "OptionInstanceAccessor",
+    "OptionSliderMixin",
+    "UnitDoubleMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

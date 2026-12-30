@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "settingslocker",
+  "version": "${version}",
+  "name": "${mod_name}",
+  "description": "${description}",
+  "authors": ["${mod_author}"],
+  "license": "${license}",
+  "icon": "logo.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.github.tacowasa059.settingslocker.SettingsLockerFabric"],
+    "client": ["com.github.tacowasa059.settingslocker.SettingsLockerFabricClient"]
+  },
+  "mixins": ["${mod_id}.mixins.json"],
+  "depends": {
+    "fabricloader": ">=${fabric_loader_version}",
+    "fabric-api": "*",
+    "minecraft": "${minecraft_version}",
+    "java": ">=${java_version}"
+  }
+}

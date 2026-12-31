@@ -102,7 +102,7 @@ public final class Scenario {
         }
         Harness.sleep(2000);
         h.run(() -> ConnectScreen.startConnecting(new TitleScreen(), h.mc, ServerAddress.parseString(address),
-                new ServerData("e2e", address, false), false));
+                new ServerData("e2e", address, ServerData.Type.OTHER), false, null));
         boolean rejected = h.await(() -> h.mc.player == null && h.mc.screen != null
                 && (h.mc.screen instanceof net.minecraft.client.gui.screens.DisconnectedScreen
                         // Forge のチャンネル不一致画面は別の型
@@ -139,16 +139,17 @@ public final class Scenario {
     }
 
     private boolean charts() {
-        return h.mc.options.renderDebugCharts || h.mc.options.renderFpsChart;
+        var overlay = h.mc.getDebugOverlay();
+        return overlay.showProfilerChart() || overlay.showFpsCharts() || overlay.showNetworkCharts();
     }
 
     private void shiftAndAltF3(String state, boolean shown) {
         holding(0x10, 0x2A, Screen::hasShiftDown, "Shift", () -> tap(F3));
         h.check("hotkeys: Shift+F3 does nothing while " + state,
-                () -> h.mc.options.renderDebug == shown && !charts());
+                () -> h.mc.getDebugOverlay().showDebugScreen() == shown && !charts());
         holding(0x12, 0x38, Screen::hasAltDown, "Alt", () -> tap(F3));
         h.check("hotkeys: Alt+F3 does nothing while " + state,
-                () -> h.mc.options.renderDebug == shown && !charts());
+                () -> h.mc.getDebugOverlay().showDebugScreen() == shown && !charts());
     }
 
     private void hotkeys() {

@@ -6,9 +6,9 @@
 
 クライアントのキー設定とオプションをサーバー側で指定できる MOD。
 
-- Minecraft 1.20.1(Forge / Fabric)
+- Minecraft 1.21.1(Forge / Fabric / NeoForge)
 - サーバーとクライアントの両方に必要
-- Fabric 版の前提: [Fabric API](https://modrinth.com/mod/fabric-api) 0.92.1+1.20.1 以降(必須)
+- Fabric 版の前提: [Fabric API](https://modrinth.com/mod/fabric-api) 0.109.0+1.21.1 以降(必須)
 
 ## 動作
 

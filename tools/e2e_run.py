@@ -27,6 +27,7 @@ options.gamma: {unlock: false, value: 10}
 options.renderClouds: {unlock: false, value: "off"}
 soundCategory.music: {unlock: false, value: 0.25}
 key.sneak.toggle: {unlock: false, value: true}
+key.sprint.toggle: {unlock: false, value: true}
 options.mainHand: {unlock: false, value: LEFT}
 options.attackIndicator: {unlock: false, value: hotbar}
 options.graphics: {unlock: false, value: fast}

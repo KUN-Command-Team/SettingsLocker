@@ -11,14 +11,10 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 public class SettingsLockerFabricClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
-        ClientPlayNetworking.registerGlobalReceiver(FabricPlatformHelper.SYNC_ALL, (client, handler, buf, sender) -> {
-            SyncAllMessage message = SyncAllMessage.read(buf);
-            client.execute(() -> ClientSettings.receive(message));
-        });
-        ClientPlayNetworking.registerGlobalReceiver(FabricPlatformHelper.SYNC_ONE, (client, handler, buf, sender) -> {
-            SyncOneMessage message = SyncOneMessage.read(buf);
-            client.execute(() -> ClientSettings.receive(message));
-        });
+        ClientPlayNetworking.registerGlobalReceiver(SyncAllMessage.TYPE,
+                (message, context) -> context.client().execute(() -> ClientSettings.receive(message)));
+        ClientPlayNetworking.registerGlobalReceiver(SyncOneMessage.TYPE,
+                (message, context) -> context.client().execute(() -> ClientSettings.receive(message)));
         ClientTickEvents.END_CLIENT_TICK.register(client -> ClientSettings.tick());
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(ClientSettings::onDisconnect));
     }

@@ -1,8 +1,7 @@
 package com.github.tacowasa059.settingslocker;
 
-import com.github.tacowasa059.settingslocker.network.SyncAllMessage;
-import com.github.tacowasa059.settingslocker.network.SyncOneMessage;
 import com.github.tacowasa059.settingslocker.platform.IPlatformHelper;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.fml.loading.FMLPaths;
 import net.minecraftforge.network.PacketDistributor;
@@ -16,12 +15,7 @@ public class ForgePlatformHelper implements IPlatformHelper {
     }
 
     @Override
-    public void send(ServerPlayer player, SyncAllMessage message) {
-        ForgeNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), message);
-    }
-
-    @Override
-    public void send(ServerPlayer player, SyncOneMessage message) {
-        ForgeNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), message);
+    public void send(ServerPlayer player, CustomPacketPayload message) {
+        ForgeNetwork.CHANNEL.send(message, PacketDistributor.PLAYER.with(player));
     }
 }

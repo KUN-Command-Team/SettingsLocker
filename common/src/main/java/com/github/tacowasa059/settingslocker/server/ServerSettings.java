@@ -75,7 +75,7 @@ public final class ServerSettings {
     }
 
     private static void copyDefault(MinecraftServer server, Path file) throws IOException {
-        ResourceLocation id = new ResourceLocation(SettingsLocker.MOD_ID, FILE_NAME);
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(SettingsLocker.MOD_ID, FILE_NAME);
         var resource = server.getResourceManager().getResource(id)
                 .orElseThrow(() -> new IOException("default " + id + " not found"));
         Files.createDirectories(file.getParent());

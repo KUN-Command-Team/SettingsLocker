@@ -2,6 +2,7 @@ package com.github.tacowasa059.settingslocker.client;
 
 import com.github.tacowasa059.settingslocker.config.ForcedValues;
 import com.github.tacowasa059.settingslocker.config.SettingsData;
+import com.github.tacowasa059.settingslocker.mixin.DebugScreenOverlayAccessor;
 import net.minecraft.client.Minecraft;
 
 import java.util.HashMap;
@@ -33,7 +34,7 @@ final class DebugLocks {
         Minecraft minecraft = Minecraft.getInstance();
         return switch (path) {
             case "key.debugF1" -> minecraft.options.hideGui;
-            case "key.debugF3" -> minecraft.options.renderDebug;
+            case "key.debugF3" -> ((DebugScreenOverlayAccessor) minecraft.getDebugOverlay()).settingslocker$isShown();
             case "key.debugF3+B" -> minecraft.getEntityRenderDispatcher().shouldRenderHitBoxes();
             default -> minecraft.options.advancedItemTooltips;
         };
@@ -43,7 +44,9 @@ final class DebugLocks {
         Minecraft minecraft = Minecraft.getInstance();
         switch (path) {
             case "key.debugF1" -> minecraft.options.hideGui = value;
-            case "key.debugF3" -> minecraft.options.renderDebug = value;
+            case "key.debugF3" -> {
+                if (get(path) != value) minecraft.getDebugOverlay().toggleOverlay();
+            }
             case "key.debugF3+B" -> minecraft.getEntityRenderDispatcher().setRenderHitBoxes(value);
             default -> minecraft.options.advancedItemTooltips = value;
         }

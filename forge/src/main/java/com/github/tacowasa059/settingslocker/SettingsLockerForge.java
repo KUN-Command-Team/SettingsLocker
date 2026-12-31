@@ -25,9 +25,7 @@ public class SettingsLockerForge {
         });
         if (FMLEnvironment.dist == Dist.CLIENT) {
             MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ClientSettings.onDisconnect());
-            MinecraftForge.EVENT_BUS.addListener((TickEvent.ClientTickEvent event) -> {
-                if (event.phase == TickEvent.Phase.END) ClientSettings.tick();
-            });
+            MinecraftForge.EVENT_BUS.addListener((TickEvent.ClientTickEvent.Post event) -> ClientSettings.tick());
         }
     }
 }

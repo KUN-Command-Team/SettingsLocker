@@ -4,6 +4,7 @@ import com.github.tacowasa059.settingslocker.client.ClientSettings;
 import com.github.tacowasa059.settingslocker.config.DebugKeys;
 import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.Options;
+import net.minecraft.client.gui.components.DebugScreenOverlay;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -16,6 +17,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class KeyboardHandlerMixin {
     @Inject(method = "handleDebugKeys", at = @At("HEAD"), cancellable = true)
     private void settingslocker$debugKey(int keyCode, CallbackInfoReturnable<Boolean> cir) {
+        // F3+1・2・3 はグラフの表示。デバッグ画面を固定しているときは止める
+        if (keyCode >= 49 && keyCode <= 51 && !settingslocker$allowed("key.debugF3", true)) {
+            cir.setReturnValue(true);
+            return;
+        }
         DebugKeys key = DebugKeys.byKeyCode(keyCode);
         if (key != null && key.isBlocked(ClientSettings.data())) {
             ClientSettings.sendRestrictionMessage();
@@ -29,22 +35,10 @@ public abstract class KeyboardHandlerMixin {
         if (settingslocker$allowed("key.debugF1", true)) options.hideGui = value;
     }
 
-    @Redirect(method = "keyPress", at = @At(value = "FIELD", opcode = 181 /* PUTFIELD */,
-            target = "Lnet/minecraft/client/Options;renderDebug:Z"))
-    private void settingslocker$toggleDebug(Options options, boolean value) {
-        if (settingslocker$allowed("key.debugF3", true)) options.renderDebug = value;
-    }
-
-    @Redirect(method = "keyPress", at = @At(value = "FIELD", opcode = 181 /* PUTFIELD */,
-            target = "Lnet/minecraft/client/Options;renderDebugCharts:Z"))
-    private void settingslocker$toggleCharts(Options options, boolean value) {
-        if (settingslocker$allowed("key.debugF3", false)) options.renderDebugCharts = value;
-    }
-
-    @Redirect(method = "keyPress", at = @At(value = "FIELD", opcode = 181 /* PUTFIELD */,
-            target = "Lnet/minecraft/client/Options;renderFpsChart:Z"))
-    private void settingslocker$toggleFps(Options options, boolean value) {
-        if (settingslocker$allowed("key.debugF3", false)) options.renderFpsChart = value;
+    @Redirect(method = "keyPress", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/gui/components/DebugScreenOverlay;toggleOverlay()V"))
+    private void settingslocker$toggleDebug(DebugScreenOverlay overlay) {
+        if (settingslocker$allowed("key.debugF3", true)) overlay.toggleOverlay();
     }
 
     @Unique

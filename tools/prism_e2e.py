@@ -103,8 +103,9 @@ def create_instance(loader, p, mods, jvm_args, suffix=""):
     (game / "mods").mkdir(parents=True)
     components = [{"uid": "net.minecraft", "version": mc, "important": True}]
     if loader == "fabric":
-        components += [{"uid": "net.fabricmc.intermediary", "version": mc, "dependencyOnly": True},
-                       {"uid": "net.fabricmc.fabric-loader", "version": p["fabric_loader_version"]}]
+        if mc.startswith("1."):
+            components.append({"uid": "net.fabricmc.intermediary", "version": mc, "dependencyOnly": True})
+        components.append({"uid": "net.fabricmc.fabric-loader", "version": p["fabric_loader_version"]})
     elif loader == "forge":
         components += [{"uid": "net.minecraftforge", "version": p["forge_version"]}]
     else:
@@ -156,7 +157,11 @@ def session(loader, p, server_mods, client_mods, out, mode):
         bat.write_text('@echo off\r\nstart "" "%s" --launch "%s" -a Test-1\r\n' % (PRISM, name), encoding="mbcs")
         subprocess.call(["explorer.exe", str(bat)])
         try:
-            wait(result.exists, server, 900, "client run")
+            # クラッシュしたら結果は出ないので、時間切れを待たない
+            crashed = lambda: any((game / "crash-reports").glob("*.txt"))
+            wait(lambda: result.exists() or crashed(), server, 900, "client run")
+            if crashed():
+                print(loader, "client crashed: see", game / "crash-reports")
             stop_server()
             server.wait(timeout=120)
         except (SystemExit, subprocess.TimeoutExpired) as e:

@@ -7,10 +7,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.input.KeyEvent;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** 制限中の操作だけを止める。他の処理はバニラ(と他の MOD)のまま。 */
@@ -37,18 +35,5 @@ public abstract class KeyboardHandlerMixin {
             ClientSettings.sendRestrictionMessage();
             cir.setReturnValue(true);
         }
-    }
-
-    @Redirect(method = "keyPress", at = @At(value = "FIELD", opcode = 181 /* PUTFIELD */,
-            target = "Lnet/minecraft/client/Options;hideGui:Z"))
-    private void settingslocker$toggleGui(Options options, boolean value) {
-        if (settingslocker$allowed("key.debugF1")) options.hideGui = value;
-    }
-
-    @Unique
-    private static boolean settingslocker$allowed(String path) {
-        if (!ClientSettings.data().isLocked(path)) return true;
-        ClientSettings.sendRestrictionMessage();
-        return false;
     }
 }

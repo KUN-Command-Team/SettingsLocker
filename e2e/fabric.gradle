@@ -29,17 +29,9 @@ loom {
     }
 }
 
-// 本番環境(Prism)に入れるテスト用 jar。配布物とは別に build/e2e に出力する。
-tasks.register('e2eJar', Jar) {
+// 本番環境(Prism)に入れるテスト用 jar。26.x は難読化されていないのでそのまま使える
+tasks.register('e2eDist', Jar) {
     from sourceSets.e2e.output
-    archiveClassifier = 'e2e-dev'
-}
-// 適用されるスクリプトからは Loom の型名を参照できないので、remapJar から型を借りる
-tasks.register('e2eDist', tasks.getByName('remapJar').getClass().getSuperclass()) {
-    dependsOn tasks.named('e2eJar')
-    inputFile = tasks.named('e2eJar').flatMap { it.archiveFile }
-    classpath.from(sourceSets.e2e.compileClasspath)
     destinationDirectory = rootProject.file('build/e2e/jar')
     archiveFileName = 'slk-e2e-fabric.jar'
-    addNestedDependencies = false
 }

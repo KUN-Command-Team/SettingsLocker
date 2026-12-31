@@ -15,8 +15,8 @@ import net.minecraft.network.chat.Component;
 public class SettingsLockerFabric implements ModInitializer {
     @Override
     public void onInitialize() {
-        PayloadTypeRegistry.playS2C().register(SyncAllMessage.TYPE, SyncAllMessage.CODEC.cast());
-        PayloadTypeRegistry.playS2C().register(SyncOneMessage.TYPE, SyncOneMessage.CODEC.cast());
+        PayloadTypeRegistry.clientboundPlay().register(SyncAllMessage.TYPE, SyncAllMessage.CODEC.cast());
+        PayloadTypeRegistry.clientboundPlay().register(SyncOneMessage.TYPE, SyncOneMessage.CODEC.cast());
         CommandRegistrationCallback.EVENT.register((dispatcher, access, environment) -> LockCommands.register(dispatcher));
         ServerLifecycleEvents.SERVER_STARTING.register(ServerSettings::load);
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {

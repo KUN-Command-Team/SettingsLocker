@@ -2,6 +2,13 @@ package slke2e;
 
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.debug.DebugScreenEntries;
+import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
+import net.minecraft.client.gui.components.debug.DebugScreenProfile;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
@@ -50,6 +57,8 @@ public final class Scenario {
         String out = setting("out");
         if (out == null) return;
         Thread thread = new Thread(() -> {
+            // NeoForge はゲーム本体ができる前に MOD を読み込む
+            while (net.minecraft.client.Minecraft.getInstance() == null) Harness.sleep(100);
             Harness h = new Harness(Path.of(out));
             Scenario scenario = new Scenario(h);
             h.section("scenario", "without-mod".equals(setting("mode")) ? scenario::withoutMod : scenario::run);
@@ -70,9 +79,13 @@ public final class Scenario {
             // 前回の実行に左右されない初期状態
             h.mc.options.fov().set(70);
             h.mc.options.gamma().set(0.5);
-            h.mc.options.renderDistance().set(8);
+            h.mc.options.graphicsPreset().set(net.minecraft.client.GraphicsPreset.FANCY);
+            h.mc.options.invertMouseY().set(false);
             h.mc.options.hideGui = false;
-            if (h.mc.getDebugOverlay().showDebugScreen()) h.mc.getDebugOverlay().toggleOverlay();
+            h.mc.debugEntries.loadProfile(DebugScreenProfile.DEFAULT);
+            h.mc.debugEntries.setOverlayVisible(false);
+            h.mc.debugEntries.setStatus(DebugScreenEntries.ENTITY_HITBOXES, DebugScreenEntryStatus.NEVER);
+            h.mc.debugEntries.setStatus(DebugScreenEntries.CHUNK_BORDERS, DebugScreenEntryStatus.NEVER);
             h.mc.options.advancedItemTooltips = false;
             h.mc.options.fullscreen().set(false);
             h.mc.options.narrator().set(net.minecraft.client.NarratorStatus.OFF);
@@ -82,6 +95,7 @@ public final class Scenario {
         connect();
         h.section("join", this::join);
         h.section("keys", this::keys);
+        h.section("debug screen", this::debugScreenBypass);
         h.section("behaviour", this::behaviour);
         h.section("screens", this::screens);
         h.section("lists", this::lists);
@@ -118,7 +132,7 @@ public final class Scenario {
      */
     private void holding(int virtualKey, int scanCode, java.util.function.BooleanSupplier seen, String name, Runnable body) {
         h.run(() -> {
-            long window = org.lwjgl.glfw.GLFWNativeWin32.glfwGetWin32Window(h.mc.getWindow().getWindow());
+            long window = org.lwjgl.glfw.GLFWNativeWin32.glfwGetWin32Window(h.mc.getWindow().handle());
             boolean alt = virtualKey == 0x12;
             long down = 1L | (long) scanCode << 16;
             org.lwjgl.system.windows.User32.SendMessage(window, alt ? 0x104 : 0x100, virtualKey, down);
@@ -132,10 +146,9 @@ public final class Scenario {
         Harness.sleep(500);
     }
 
-    private void tap(int key) {
-        long window = h.mc.getWindow().getWindow();
-        h.mc.keyboardHandler.keyPress(window, key, 0, 1, 0);
-        h.mc.keyboardHandler.keyPress(window, key, 0, 0, 0);
+    private void tap(int key, int modifiers) {
+        input(key, 1, modifiers);
+        input(key, 0, modifiers);
     }
 
     private boolean charts() {
@@ -144,12 +157,12 @@ public final class Scenario {
     }
 
     private void shiftAndAltF3(String state, boolean shown) {
-        holding(0x10, 0x2A, Screen::hasShiftDown, "Shift", () -> tap(F3));
+        holding(0x10, 0x2A, h.mc::hasShiftDown, "Shift", () -> tap(F3, 1));
         h.check("hotkeys: Shift+F3 does nothing while " + state,
-                () -> h.mc.getDebugOverlay().showDebugScreen() == shown && !charts());
-        holding(0x12, 0x38, Screen::hasAltDown, "Alt", () -> tap(F3));
+                () -> h.mc.debugEntries.isOverlayVisible() == shown && !charts());
+        holding(0x12, 0x38, h.mc::hasAltDown, "Alt", () -> tap(F3, 4));
         h.check("hotkeys: Alt+F3 does nothing while " + state,
-                () -> h.mc.getDebugOverlay().showDebugScreen() == shown && !charts());
+                () -> h.mc.debugEntries.isOverlayVisible() == shown && !charts());
     }
 
     private void hotkeys() {
@@ -159,7 +172,7 @@ public final class Scenario {
         command("locksettings @s value key.debugF3 false");
 
         h.check("hotkeys: narrator is available", () -> h.mc.getNarrator().isActive());
-        holding(0x11, 0x1D, Screen::hasControlDown, "Ctrl", () -> tap(B));
+        holding(0x11, 0x1D, h.mc::hasControlDown, "Ctrl", () -> tap(B, 2));
         h.check("hotkeys: Ctrl+B leaves the narrator off",
                 () -> h.mc.options.narrator().get() == net.minecraft.client.NarratorStatus.OFF);
 
@@ -241,9 +254,12 @@ public final class Scenario {
         list.add("sneakToggle=" + o.toggleCrouch().get());
         list.add("mainHand=" + o.mainHand().get());
         list.add("attack=" + o.attackIndicator().get());
-        list.add("graphics=" + o.graphicsMode().get().name());
+        list.add("graphics=" + o.cutoutLeaves().get() + "," + o.weatherRadius().get() + "," + o.vignette().get()
+                + "," + o.improvedTransparency().get());
+        list.add("preset=" + o.graphicsPreset().get().name());
+        list.add("invertY=" + o.invertMouseY().get());
         list.add("distance=" + o.renderDistance().get());
-        list.add("hitboxes=" + h.mc.getEntityRenderDispatcher().shouldRenderHitBoxes());
+        list.add("hitboxes=" + hitboxes());
         return list;
     }
 
@@ -263,47 +279,51 @@ public final class Scenario {
         value("join: toggle option alias", "sneakToggle=true");
         value("join: arm option", "mainHand=LEFT");
         value("join: attack indicator", "attack=HOTBAR");
-        value("join: graphics", "graphics=FAST");
+        value("join: graphics", "graphics=false,5,false,false");
+        value("join: renamed option under its old name", "invertY=true");
         value("join: render distance", "distance=6");
         value("join: forced hitboxes", "hitboxes=true");
     }
 
+    private Method keyPressMethod;
+
+    /** メインスレッドで呼ぶ */
+    private void input(int key, int action, int modifiers) {
+        try {
+            if (keyPressMethod == null) {
+                for (Method method : h.mc.keyboardHandler.getClass().getDeclaredMethods()) {
+                    if (java.util.Arrays.equals(method.getParameterTypes(),
+                            new Class<?>[]{long.class, int.class, KeyEvent.class})) {
+                        method.setAccessible(true);
+                        keyPressMethod = method;
+                    }
+                }
+            }
+            keyPressMethod.invoke(h.mc.keyboardHandler, h.mc.getWindow().handle(), action, new KeyEvent(key, 0, modifiers));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private void press(int key) {
         h.run(() -> {
-            long window = h.mc.getWindow().getWindow();
-            h.mc.keyboardHandler.keyPress(window, key, 0, 1, 0);
-            h.mc.keyboardHandler.keyPress(window, key, 0, 0, 0);
+            input(key, 1, 0);
+            input(key, 0, 0);
         });
     }
 
-    private Method debugKeyMethod;
-
-    /**
-     * handleDebugKeys を型で探す。同じ形の別メソッド(チャンクのデバッグ用)があるので、
-     * F3+Q(ヘルプ)を処理できる方を本物とする。
-     */
-    private Method findDebugKeyMethod() throws ReflectiveOperationException {
-        List<Method> found = new ArrayList<>();
-        for (Method method : h.mc.keyboardHandler.getClass().getDeclaredMethods()) {
-            if (method.getReturnType() != boolean.class || method.getParameterCount() != 1
-                    || method.getParameterTypes()[0] != int.class) continue;
-            method.setAccessible(true);
-            if ((boolean) method.invoke(h.mc.keyboardHandler, 81)) found.add(method);
-        }
-        if (found.size() != 1) throw new IllegalStateException("handleDebugKeys candidates: " + found);
-        return found.get(0);
-    }
-
-    /** F3 を押しながらの操作は実キーの状態を見るので、処理メソッドを直接呼ぶ */
+    /** F3 を押しながらの操作 */
     private void debugKey(int key) {
         h.run(() -> {
-            try {
-                if (debugKeyMethod == null) debugKeyMethod = findDebugKeyMethod();
-                debugKeyMethod.invoke(h.mc.keyboardHandler, key);
-            } catch (ReflectiveOperationException e) {
-                throw new IllegalStateException(e);
-            }
+            input(F3, 1, 0);
+            input(key, 1, 0);
+            input(key, 0, 0);
+            input(F3, 0, 0);
         });
+    }
+
+    private boolean hitboxes() {
+        return h.mc.debugEntries.isCurrentlyEnabled(DebugScreenEntries.ENTITY_HITBOXES);
     }
 
     private void keys() {
@@ -312,15 +332,15 @@ public final class Scenario {
         h.check("keys: F1 blocked", () -> !h.mc.options.hideGui);
         press(F3);
         Harness.sleep(300);
-        h.check("keys: F3 blocked", () -> !h.mc.getDebugOverlay().showDebugScreen());
+        h.check("keys: F3 blocked", () -> !h.mc.debugEntries.isOverlayVisible());
         // F3+1・2・3 のグラフは F3 画面も開くので、固定中は開かないこと
         for (int chart = 49; chart <= 51; chart++) {
             debugKey(chart);
             Harness.sleep(300);
-            h.check("keys: F3+" + (chart - 48) + " blocked", () -> !h.mc.getDebugOverlay().showDebugScreen());
+            h.check("keys: F3+" + (chart - 48) + " blocked", () -> !h.mc.debugEntries.isOverlayVisible());
         }
         debugKey(B);
-        h.check("keys: F3+B blocked", () -> h.mc.getEntityRenderDispatcher().shouldRenderHitBoxes());
+        h.check("keys: F3+B blocked", () -> hitboxes());
         boolean chunkBefore = h.get(() -> chunkBorders());
         debugKey(G);
         h.check("keys: F3+G blocked", () -> chunkBorders() == chunkBefore);
@@ -331,12 +351,36 @@ public final class Scenario {
     }
 
     private boolean chunkBorders() {
-        try {
-            Field field = fieldOfType(h.mc.debugRenderer.getClass(), boolean.class); // renderChunkborder
-            return field.getBoolean(h.mc.debugRenderer);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
+        return h.mc.debugEntries.isCurrentlyEnabled(DebugScreenEntries.CHUNK_BORDERS);
+    }
+
+    /** 1.21.9 以降の抜け道: 設定画面・プロファイル・キーの割り当て変更 */
+    private void debugScreenBypass() {
+        h.run(() -> h.mc.debugEntries.setStatus(DebugScreenEntries.PLAYER_POSITION, DebugScreenEntryStatus.ALWAYS_ON));
+        h.check("debug screen: always-on position stays hidden",
+                () -> !h.mc.debugEntries.isCurrentlyEnabled(DebugScreenEntries.PLAYER_POSITION));
+        h.run(() -> {
+            h.mc.debugEntries.loadProfile(DebugScreenProfile.PERFORMANCE);
+            h.mc.debugEntries.setStatus(DebugScreenEntries.ENTITY_HITBOXES, DebugScreenEntryStatus.NEVER);
+        });
+        h.check("debug screen: a profile change cannot show text", () -> h.mc.debugEntries.getCurrentlyEnabled().stream()
+                        .allMatch(id -> id.equals(DebugScreenEntries.ENTITY_HITBOXES) || id.equals(DebugScreenEntries.CHUNK_BORDERS)),
+                () -> String.valueOf(h.mc.debugEntries.getCurrentlyEnabled()));
+        h.check("debug screen: forced hitboxes stay on", this::hitboxes);
+        h.run(() -> h.mc.debugEntries.loadProfile(DebugScreenProfile.DEFAULT));
+
+        var key = h.mc.options.keyDebugShowChunkBorders;
+        h.run(() -> {
+            key.setKey(com.mojang.blaze3d.platform.InputConstants.getKey("key.keyboard.m"));
+            net.minecraft.client.KeyMapping.resetMapping();
+        });
+        boolean before = h.get(this::chunkBorders);
+        debugKey(77);
+        h.check("debug screen: a rebound debug key is still blocked", () -> chunkBorders() == before);
+        h.run(() -> {
+            key.setKey(key.getDefaultKey());
+            net.minecraft.client.KeyMapping.resetMapping();
+        });
     }
 
     private static Field fieldOfType(Class<?> owner, Class<?> type) {
@@ -378,7 +422,7 @@ public final class Scenario {
 
     private void screenshot(String name) {
         Harness.sleep(500);
-        h.run(() -> Screenshot.grab(h.mc.gameDirectory, name + ".png", h.mc.getMainRenderTarget(), message -> {
+        h.run(() -> Screenshot.grab(h.mc.gameDirectory, name + ".png", h.mc.getMainRenderTarget(), 1, message -> {
         }));
         Harness.sleep(500);
     }
@@ -393,7 +437,7 @@ public final class Scenario {
         String clipboard = h.get(() -> h.mc.keyboardHandler.getClipboard());
         h.run(() -> {
             AbstractWidget button = widget("options.sounds");
-            h.mc.screen.mouseClicked(button.getX() + 2, button.getY() + 2, 1);
+            h.mc.screen.mouseClicked(mouse(button.getX() + 2, button.getY() + 2, 1), false);
         });
         h.check("screens: right click copies the path", () -> h.mc.keyboardHandler.getClipboard().equals("options.sounds"),
                 () -> h.mc.keyboardHandler.getClipboard());
@@ -404,15 +448,15 @@ public final class Scenario {
         h.check("screens: locked key entry disabled", () -> !changeButton("key.jump").active);
         h.check("screens: other key entry enabled", () -> changeButton("key.sneak").active);
 
-        open(() -> new ChatScreen(""));
-        h.run(() -> h.mc.screen.charTyped('a', 0));
+        open(() -> new ChatScreen("", false));
+        h.run(() -> h.mc.screen.charTyped(new CharacterEvent('a', 0)));
         screenshot("e2e-chat");
         h.check("screens: locked chat box rejects typing", () -> chatText().isEmpty(), this::chatText);
         h.run(() -> h.mc.setScreen(null));
     }
 
     private void key(int key, int action) {
-        h.run(() -> h.mc.keyboardHandler.keyPress(h.mc.getWindow().getWindow(), key, 0, action, 0));
+        h.run(() -> input(key, action, 0));
     }
 
     private boolean holds(int key) {
@@ -448,11 +492,15 @@ public final class Scenario {
         h.run(() -> {
             double x = widget.getX() + widget.getWidth() * position;
             double y = widget.getY() + widget.getHeight() / 2.0;
-            h.mc.screen.mouseClicked(x, y, 0);
-            h.mc.screen.mouseDragged(x + 3, y, 0, 3, 0);
-            h.mc.screen.mouseReleased(x + 3, y, 0);
+            h.mc.screen.mouseClicked(mouse(x, y, 0), false);
+            h.mc.screen.mouseDragged(mouse(x + 3, y, 0), 3, 0);
+            h.mc.screen.mouseReleased(mouse(x + 3, y, 0));
         });
         Harness.sleep(300);
+    }
+
+    private static MouseButtonEvent mouse(double x, double y, int button) {
+        return new MouseButtonEvent(x, y, new MouseButtonInfo(button, 0));
     }
 
     /** 一覧の中にあるウィジェットも探す */
@@ -477,7 +525,8 @@ public final class Scenario {
         open(() -> new OptionsScreen(null, h.mc.options));
         open(() -> new net.minecraft.client.gui.screens.options.VideoSettingsScreen(h.mc.screen, h.mc, h.mc.options));
         screenshot("e2e-video");
-        h.check("lists: locked option in video settings disabled", () -> !nested("options.graphics").active);
+        h.check("lists: locked option in video settings disabled", () -> !nested("options.cutoutLeaves").active);
+        h.check("lists: graphics preset disabled", () -> !nested("options.graphics.preset").active);
         h.check("lists: other option in video settings enabled", () -> nested("options.ao").active);
         open(() -> new OptionsScreen(null, h.mc.options));
         open(() -> new net.minecraft.client.gui.screens.options.SoundOptionsScreen(h.mc.screen, h.mc.options));
@@ -487,7 +536,7 @@ public final class Scenario {
 
     private void bypass() {
         open(() -> new KeyBindsScreen(null, h.mc.options));
-        h.run(() -> ((net.minecraft.client.gui.components.Button) nested("controls.resetAll")).onPress());
+        h.run(() -> ((net.minecraft.client.gui.components.Button) nested("controls.resetAll")).onPress(new KeyEvent(257, 0, 0)));
         value("bypass: reset all keys keeps the forced key", "jump=key.keyboard.j");
         h.run(() -> h.mc.setScreen(null));
         h.run(() -> {
@@ -520,8 +569,7 @@ public final class Scenario {
         command("locksettings config set active settingslocker.joinMessage false");
         int joins = h.get(() -> count("settingslocker.playerjoin.message"));
         h.run(() -> {
-            h.mc.level.disconnect();
-            h.mc.disconnect();
+            h.mc.disconnectFromWorld(net.minecraft.network.chat.Component.literal("e2e"));
             h.mc.setScreen(new TitleScreen());
         });
         Harness.sleep(2000);
@@ -622,8 +670,7 @@ public final class Scenario {
 
     private void disconnect() {
         h.run(() -> {
-            h.mc.level.disconnect();
-            h.mc.disconnect();
+            h.mc.disconnectFromWorld(net.minecraft.network.chat.Component.literal("e2e"));
             h.mc.setScreen(new TitleScreen());
         });
         Harness.sleep(3000);

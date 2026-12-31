@@ -49,7 +49,7 @@ public final class ClientSettings {
     public static void sendRestrictionMessage() {
         var player = Minecraft.getInstance().player;
         if (player != null && !data.isDisabled(SettingsData.RESTRICTED_MESSAGE)) {
-            player.sendSystemMessage(RestrictionMessage.create());
+            player.displayClientMessage(RestrictionMessage.create(), false);
         }
     }
 }

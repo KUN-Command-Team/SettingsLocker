@@ -45,7 +45,7 @@ public final class LockCommands {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("locksettings")
-                .requires(source -> source.hasPermission(2))
+                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                 .then(Commands.argument("targets", EntityArgument.players())
                         .then(Commands.argument("category", StringArgumentType.word()).suggests(CATEGORY)
                                 .then(Commands.argument("path", StringArgumentType.word()).suggests(PATH)

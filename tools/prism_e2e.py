@@ -126,6 +126,15 @@ def sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def stop_game(name):
+    """失敗してゲームが残った場合に、このインスタンスのゲームだけを終了する"""
+    script = ("Start-Sleep 20; Get-CimInstance Win32_Process -Filter \"Name='javaw.exe'\" | "
+              "Where-Object { $_.CommandLine -match 'instances[/\\\\]%s[/\\\\]' } | "
+              "ForEach-Object { Stop-Process -Id $_.ProcessId -Force; 'stopped leftover game ' + $_.ProcessId }"
+              % name.replace(".", "\\."))
+    subprocess.call(["powershell", "-NoProfile", "-Command", script])
+
+
 def session(loader, p, server_mods, client_mods, out, mode):
     """サーバーを立て、クライアントを 1 回動かす。mode は空か without-mod"""
     out.mkdir(parents=True)
@@ -154,6 +163,7 @@ def session(loader, p, server_mods, client_mods, out, mode):
     finally:
         if server.poll() is None:
             subprocess.call(["taskkill", "/F", "/T", "/PID", str(server.pid)])
+        stop_game(name)
     client_log = game / "logs" / "latest.log"
     if client_log.exists():
         shutil.copy(str(client_log), str(out / "client.log"))
@@ -164,6 +174,8 @@ def session(loader, p, server_mods, client_mods, out, mode):
         if log.exists():
             errors += [log.name + ": " + line.strip() for line in log.read_text(encoding="utf-8", errors="replace").splitlines()
                        if ("Mixin" in line and "ERROR" in line) or "NoClassDefFoundError" in line or "InvalidInjectionException" in line]
+    # Windows で Linux / Mac 用の通信部品を試したときのバニラ側の記録
+    errors = [e for e in errors if "io.netty.channel.epoll.Native" not in e and "io.netty.channel.kqueue.Native" not in e]
     text = result.read_text(encoding="utf-8") if result.exists() else "no result"
     print(text)
     print("\n".join(errors[:10]))

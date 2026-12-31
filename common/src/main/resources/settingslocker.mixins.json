@@ -7,7 +7,7 @@
   "mixins": [],
   "client": [
     "AbstractWidgetMixin",
-    "DebugScreenOverlayAccessor",
+    "DebugScreenEntryListMixin",
     "KeyEntryMixin",
     "KeyboardHandlerMixin",
     "OptionInstanceAccessor",

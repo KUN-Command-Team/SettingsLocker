@@ -6,9 +6,9 @@
 
 A mod that lets the server decide client key bindings and options.
 
-- Minecraft 1.21.1 (Forge / Fabric / NeoForge)
+- Minecraft 1.21.11 (Forge / Fabric / NeoForge)
 - Required on both server and client
-- Fabric: requires [Fabric API](https://modrinth.com/mod/fabric-api) 0.109.0+1.21.1 or later
+- Fabric: requires [Fabric API](https://modrinth.com/mod/fabric-api) 0.139.5+1.21.11 or later
 
 ## Behaviour
 
@@ -18,6 +18,15 @@ A mod that lets the server decide client key bindings and options.
 - Right-click a button to copy its setting path to the clipboard
 - Keys added by other mods can be locked. Options added by other mods can only be enabled or disabled
 - Fabric: clients without this mod cannot join
+
+## Differences in 1.21.11
+
+Config files from earlier versions keep working.
+
+- `options.graphics` (fast / fancy / fabulous): applied to the four settings it was split into (see-through leaves, weather radius, vignette, improved transparency). The graphics preset is disabled meanwhile and shows Custom (restored on leave)
+- `options.graphics.preset`: can only be disabled (no forced value)
+- `options.invertMouse`: applied to the vertical inversion (`options.invertMouseY`)
+- Locking `key.debugF3` also hides entries set to "always on" in the debug options
 
 ## Config (`config/settingslocker.yml`)
 

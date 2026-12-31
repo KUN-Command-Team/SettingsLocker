@@ -3,6 +3,7 @@ package com.github.tacowasa059.settingslocker.mixin;
 import com.github.tacowasa059.settingslocker.client.WidgetKeyHolder;
 import com.github.tacowasa059.settingslocker.client.WidgetKeys;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -20,7 +21,7 @@ public abstract class AbstractWidgetMixin implements WidgetKeyHolder {
     @Shadow public boolean active;
     @Shadow public boolean visible;
 
-    @Shadow protected abstract boolean clicked(double x, double y);
+    @Shadow public abstract boolean isMouseOver(double x, double y);
 
     @Inject(method = "<init>", at = @At("TAIL"))
     private void settingslocker$onInit(int x, int y, int width, int height, Component message, CallbackInfo ci) {
@@ -32,8 +33,8 @@ public abstract class AbstractWidgetMixin implements WidgetKeyHolder {
     }
 
     @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
-    private void settingslocker$copyPath(double x, double y, int button, CallbackInfoReturnable<Boolean> cir) {
-        if (button == 1 && active && visible && !settingslocker$key.isEmpty() && clicked(x, y)) {
+    private void settingslocker$copyPath(MouseButtonEvent event, boolean doubleClick, CallbackInfoReturnable<Boolean> cir) {
+        if (event.button() == 1 && active && visible && !settingslocker$key.isEmpty() && isMouseOver(event.x(), event.y())) {
             WidgetKeys.copy(settingslocker$key);
             cir.setReturnValue(true);
         }

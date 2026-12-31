@@ -42,6 +42,7 @@ options.video: {unlock: false}
 chat.editBox: {unlock: false}
 options.fullscreen: {unlock: false, value: false}
 options.narrator: {unlock: false, value: "off"}
+options.invertMouse: {unlock: false, value: true}
 broken.entry: 1
 """
 

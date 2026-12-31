@@ -7,6 +7,6 @@ import net.neoforged.fml.loading.FMLEnvironment;
 @Mod("settingslocker_e2e")
 public class NeoForgeEntry {
     public NeoForgeEntry() {
-        if (FMLEnvironment.dist == Dist.CLIENT) Scenario.start();
+        if (FMLEnvironment.getDist() == Dist.CLIENT) Scenario.start();
     }
 }

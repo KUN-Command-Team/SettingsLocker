@@ -32,7 +32,7 @@ public class SettingsLockerNeoForge {
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
             if (event.getEntity() instanceof ServerPlayer player) ServerSettings.onPlayerJoin(player);
         });
-        if (FMLEnvironment.dist == Dist.CLIENT) {
+        if (FMLEnvironment.getDist() == Dist.CLIENT) {
             NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ClientSettings.onDisconnect());
             NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> ClientSettings.tick());
         }

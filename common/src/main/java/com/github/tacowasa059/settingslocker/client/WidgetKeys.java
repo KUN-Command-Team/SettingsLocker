@@ -1,5 +1,7 @@
 package com.github.tacowasa059.settingslocker.client;
 
+import com.github.tacowasa059.settingslocker.config.GraphicsSplit;
+import com.github.tacowasa059.settingslocker.config.OldNames;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
@@ -35,7 +37,9 @@ public final class WidgetKeys {
     }
 
     public static boolean isLocked(String key) {
-        return !key.isEmpty() && ClientSettings.data().isLocked(key);
+        if (key.isEmpty()) return false;
+        var data = ClientSettings.data();
+        return data.isLocked(key) || data.isLocked(OldNames.of(key)) || data.isLocked(GraphicsSplit.PATH) && GraphicsSplit.covers(key);
     }
 
     public static void copy(String key) {

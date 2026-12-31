@@ -9,4 +9,7 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface OptionInstanceAccessor {
     @Accessor("caption")
     Component settingslocker$getCaption();
+
+    @Accessor("value")
+    void settingslocker$setRawValue(Object value);
 }

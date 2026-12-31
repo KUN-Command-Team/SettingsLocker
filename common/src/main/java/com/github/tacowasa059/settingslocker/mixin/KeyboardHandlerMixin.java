@@ -3,8 +3,9 @@ package com.github.tacowasa059.settingslocker.mixin;
 import com.github.tacowasa059.settingslocker.client.ClientSettings;
 import com.github.tacowasa059.settingslocker.config.DebugKeys;
 import net.minecraft.client.KeyboardHandler;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
-import net.minecraft.client.gui.components.DebugScreenOverlay;
+import net.minecraft.client.input.KeyEvent;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -15,14 +16,23 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /** 制限中の操作だけを止める。他の処理はバニラ(と他の MOD)のまま。 */
 @Mixin(KeyboardHandler.class)
 public abstract class KeyboardHandlerMixin {
+    /** デバッグ用のキーは割り当てを変えられるので、キー番号ではなく KeyMapping で判定する */
     @Inject(method = "handleDebugKeys", at = @At("HEAD"), cancellable = true)
-    private void settingslocker$debugKey(int keyCode, CallbackInfoReturnable<Boolean> cir) {
-        // F3+1・2・3 はグラフの表示。デバッグ画面を固定しているときは止める
-        if (keyCode >= 49 && keyCode <= 51 && !settingslocker$allowed("key.debugF3", true)) {
+    private void settingslocker$debugKey(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
+        Options options = Minecraft.getInstance().options;
+        // グラフは F3 画面も開くので、F3 を固定しているときは止める
+        if ((options.keyDebugPofilingChart.matches(event) || options.keyDebugFpsCharts.matches(event)
+                || options.keyDebugNetworkCharts.matches(event)) && ClientSettings.data().isLocked("key.debugF3")) {
+            ClientSettings.sendRestrictionMessage();
             cir.setReturnValue(true);
             return;
         }
-        DebugKeys key = DebugKeys.byKeyCode(keyCode);
+        DebugKeys key = null;
+        if (options.keyDebugShowHitboxes.matches(event)) key = DebugKeys.HITBOXES;
+        else if (options.keyDebugCopyLocation.matches(event)) key = DebugKeys.COPY_LOCATION;
+        else if (options.keyDebugShowChunkBorders.matches(event)) key = DebugKeys.CHUNK_BORDERS;
+        else if (options.keyDebugShowAdvancedTooltips.matches(event)) key = DebugKeys.TOOLTIPS;
+        else if (options.keyDebugCopyRecreateCommand.matches(event)) key = DebugKeys.COPY_DATA;
         if (key != null && key.isBlocked(ClientSettings.data())) {
             ClientSettings.sendRestrictionMessage();
             cir.setReturnValue(true);
@@ -32,19 +42,13 @@ public abstract class KeyboardHandlerMixin {
     @Redirect(method = "keyPress", at = @At(value = "FIELD", opcode = 181 /* PUTFIELD */,
             target = "Lnet/minecraft/client/Options;hideGui:Z"))
     private void settingslocker$toggleGui(Options options, boolean value) {
-        if (settingslocker$allowed("key.debugF1", true)) options.hideGui = value;
-    }
-
-    @Redirect(method = "keyPress", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/gui/components/DebugScreenOverlay;toggleOverlay()V"))
-    private void settingslocker$toggleDebug(DebugScreenOverlay overlay) {
-        if (settingslocker$allowed("key.debugF3", true)) overlay.toggleOverlay();
+        if (settingslocker$allowed("key.debugF1")) options.hideGui = value;
     }
 
     @Unique
-    private static boolean settingslocker$allowed(String path, boolean notify) {
+    private static boolean settingslocker$allowed(String path) {
         if (!ClientSettings.data().isLocked(path)) return true;
-        if (notify) ClientSettings.sendRestrictionMessage();
+        ClientSettings.sendRestrictionMessage();
         return false;
     }
 }

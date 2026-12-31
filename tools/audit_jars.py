@@ -48,7 +48,7 @@ def audit(path, library_classes):
             problems.append("references to the original package: %s" % unrelocated[:3])
         for required in ("settingslocker.mixins.json", "data/settingslocker/settingslocker.yml",
                          "META-INF/services/com.github.tacowasa059.settingslocker.platform.IPlatformHelper") \
-                + (("settingslocker.refmap.json",) if "-fabric-" in path.name or srg else ()):
+                + (("settingslocker.refmap.json",) if srg or b'"refmap"' in jar.read("settingslocker.mixins.json") and "-fabric-" in path.name else ()):
             if required not in names:
                 problems.append("missing " + required)
         meta = "fabric.mod.json" if "-fabric-" in path.name \

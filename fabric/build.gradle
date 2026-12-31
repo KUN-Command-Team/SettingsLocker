@@ -42,3 +42,37 @@ tasks.named('remapJar') {
 }
 
 if (project.hasProperty('e2e')) apply from: rootProject.file('e2e/fabric.gradle')
+
+// Implement mcgradleconventions loader attribute
+def loaderAttribute = Attribute.of('io.github.mcgradleconventions.loader', String)
+['apiElements', 'runtimeElements', 'sourcesElements', 'javadocElements', 'includeInternal', 'modCompileClasspath'].each { variant ->
+    configurations.named("$variant") {
+        attributes {
+            attribute(loaderAttribute, 'fabric')
+        }
+    }
+}
+sourceSets.configureEach {
+    [it.compileClasspathConfigurationName, it.runtimeClasspathConfigurationName].each { variant->
+        configurations.named("$variant") {
+            attributes {
+                attribute(loaderAttribute, 'fabric')
+            }
+        }
+    }
+}
+loom.remapConfigurations.configureEach {
+    configurations.named(it.name) {
+        attributes {
+            attribute(loaderAttribute, 'fabric')
+        }
+    }
+}
+
+// この版の Loom は注入先の名前を jar の中で直接書き換えるので refmap を作らない。参照を残すと起動時に警告が出る
+processResources {
+    inputs.property('dropRefmap', true) // filter の変更は自動では検知されない
+    filesMatching('settingslocker.mixins.json') {
+        filter { String line -> line.contains('"refmap"') ? null : line }
+    }
+}

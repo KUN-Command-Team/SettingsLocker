@@ -6,7 +6,7 @@ import com.github.tacowasa059.settingslocker.network.SyncAllMessage;
 import com.github.tacowasa059.settingslocker.platform.Services;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -75,7 +75,7 @@ public final class ServerSettings {
     }
 
     private static void copyDefault(MinecraftServer server, Path file) throws IOException {
-        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(SettingsLocker.MOD_ID, FILE_NAME);
+        Identifier id = Identifier.fromNamespaceAndPath(SettingsLocker.MOD_ID, FILE_NAME);
         var resource = server.getResourceManager().getResource(id)
                 .orElseThrow(() -> new IOException("default " + id + " not found"));
         Files.createDirectories(file.getParent());

@@ -6,9 +6,9 @@
 
 クライアントのキー設定とオプションをサーバー側で指定できる MOD。
 
-- Minecraft 1.21.1(Forge / Fabric / NeoForge)
+- Minecraft 1.21.11(Forge / Fabric / NeoForge)
 - サーバーとクライアントの両方に必要
-- Fabric 版の前提: [Fabric API](https://modrinth.com/mod/fabric-api) 0.109.0+1.21.1 以降(必須)
+- Fabric 版の前提: [Fabric API](https://modrinth.com/mod/fabric-api) 0.139.5+1.21.11 以降(必須)
 
 ## 動作
 
@@ -18,6 +18,15 @@
 - ボタンを右クリックすると、設定のパスがクリップボードにコピーされる
 - 他の MOD が追加したキーは固定できる。追加されたオプションは有効・無効の切り替えだけ
 - Fabric では、この MOD がないクライアントは参加できない
+
+## 1.21.11 での違い
+
+以前の版の設定ファイルは、そのまま使える。
+
+- `options.graphics`(fast / fancy / fabulous): 分割された「透けた葉」「天気の描画距離」「ビネット」「半透明の改善」の 4 項目に反映する。描画プリセットは固定中は操作できず、表示は Custom になる(退出時に戻る)
+- `options.graphics.preset`: 操作禁止のみ(値の固定は不可)
+- `options.invertMouse`: 上下の反転(`options.invertMouseY`)に反映する
+- `key.debugF3` を固定すると、デバッグオプションで「常に表示」にした項目も隠れる
 
 ## 設定ファイル(`config/settingslocker.yml`)
 

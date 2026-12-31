@@ -31,6 +31,8 @@ def official_snakeyaml(version):
 
 def audit(path, library_classes):
     problems = []
+    # Forge は 1.20.6 より前だけ、難読化された名前に変換して配布する
+    srg = tuple(int(n) for n in prop("minecraft_version").split(".")) < (1, 20, 6)
     with zipfile.ZipFile(str(path)) as jar:
         names = set(jar.namelist())
         outside = [n for n in names if n.endswith((".class", ".jar")) and not n.startswith(PACKAGE)]
@@ -44,20 +46,22 @@ def audit(path, library_classes):
                        and (b"org/yaml/snakeyaml" in jar.read(n) or b"Lorg.yaml.snakeyaml" in jar.read(n))]
         if unrelocated:
             problems.append("references to the original package: %s" % unrelocated[:3])
-        for required in ("settingslocker.mixins.json", "settingslocker.refmap.json", "data/settingslocker/settingslocker.yml",
-                         "META-INF/services/com.github.tacowasa059.settingslocker.platform.IPlatformHelper"):
+        for required in ("settingslocker.mixins.json", "data/settingslocker/settingslocker.yml",
+                         "META-INF/services/com.github.tacowasa059.settingslocker.platform.IPlatformHelper") \
+                + (("settingslocker.refmap.json",) if "-fabric-" in path.name or srg else ()):
             if required not in names:
                 problems.append("missing " + required)
-        meta = "fabric.mod.json" if "-fabric-" in path.name else "META-INF/mods.toml"
+        meta = "fabric.mod.json" if "-fabric-" in path.name \
+            else "META-INF/neoforge.mods.toml" if "-neoforge-" in path.name else "META-INF/mods.toml"
         if meta not in names or prop("version").encode() not in jar.read(meta):
             problems.append("metadata is missing or has another version")
-        if "-forge-" in path.name:
+        if "-forge-" in path.name and b"MixinConfigs: settingslocker.mixins.json" not in jar.read("META-INF/MANIFEST.MF"):
+            problems.append("manifest has no MixinConfigs")
+        if "-forge-" in path.name and srg:
             if b"m_" not in jar.read("settingslocker.refmap.json"):
                 problems.append("refmap is not obfuscated names")
             if b"m_91087_" not in jar.read(PACKAGE + "client/KeyLocks.class"):
                 problems.append("classes are not reobfuscated")
-            if b"MixinConfigs: settingslocker.mixins.json" not in jar.read("META-INF/MANIFEST.MF"):
-                problems.append("manifest has no MixinConfigs")
         if any(n.startswith(("slke2e/", "org/junit")) for n in names):
             problems.append("test code is included")
     return problems

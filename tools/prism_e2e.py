@@ -29,6 +29,11 @@ def props():
         if "=" in line and not line.startswith("#"):
             key, value = line.split("=", 1)
             result[key.strip()] = value.strip()
+    result["build_mc"] = result["minecraft_version"]
+    # ビルドした版とは別の版で、同じ jar を確かめるとき
+    for env, key in (("SL_MC", "minecraft_version"), ("SL_NEOFORGE", "neoforge_version"), ("SL_FABRIC_API", "fabric_version")):
+        if os.environ.get(env):
+            result[key] = os.environ[env]
     return result
 
 
@@ -41,13 +46,19 @@ def download(url, target):
 
 def fabric_api(version):
     cache = Path.home() / ".gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-api" / version
-    return next(cache.glob("*/fabric-api-%s.jar" % version))
+    found = list(cache.glob("*/fabric-api-%s.jar" % version))
+    if found:
+        return found[0]
+    jar = ROOT / "runs" / ("fabric-api-%s.jar" % version)
+    if not jar.exists():
+        download("https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/{0}/fabric-api-{0}.jar".format(version), jar)
+    return jar
 
 
 def install_server(loader, p):
     """公式の配布元からサーバーを用意し、起動する java の引数を返す"""
     mc = p["minecraft_version"]
-    home = SERVERS / loader
+    home = SERVERS / (loader if mc == p["build_mc"] else "%s-%s" % (loader, mc))
     home.mkdir(parents=True, exist_ok=True)
     java = str(Path(java_home()) / "bin" / "java.exe")
     if loader == "fabric":
@@ -241,7 +252,7 @@ def session(loader, p, server_mods, client_mods, out, mode):
 def run(loader):
     p = props()
     mc = p["minecraft_version"]
-    dist = ROOT / "jars" / ("settingslocker-%s-%s-%s.jar" % (loader, mc, p["version"]))
+    dist = ROOT / "jars" / ("settingslocker-%s-%s-%s.jar" % (loader, p["build_mc"], p["version"]))
     subprocess.check_call([str(ROOT / "gradlew.bat"), "--console=plain", "-q", "build"], cwd=str(ROOT),
                           env=dict(os.environ, JAVA_HOME=java_home()), stdout=subprocess.DEVNULL)
     tested = sha256(dist)
@@ -250,7 +261,7 @@ def run(loader):
     harness = next((ROOT / "build" / "e2e" / "jar").glob("slk-e2e-%s*.jar" % loader)) \
         if (ROOT / "build" / "e2e" / "jar").exists() else next((ROOT / loader / "build" / "libs").glob("*-e2e*.jar"))
     extra = [fabric_api(p["fabric_version"])] if loader == "fabric" else []
-    out = ROOT / "build" / "e2e" / ("prism-" + loader)
+    out = ROOT / "build" / "e2e" / ("prism-" + (loader if mc == p["build_mc"] else "%s-%s" % (loader, mc)))
     if out.exists():
         shutil.rmtree(str(out))
     server_mods = [dist] + extra

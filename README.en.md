@@ -6,9 +6,9 @@
 
 A mod that lets the server decide client key bindings and options.
 
-- Minecraft 26.4.1 (Fabric / NeoForge)
+- Minecraft 26.4 to 26.4.1 (Fabric / NeoForge)
 - Required on both server and client
-- Fabric: requires [Fabric API](https://modrinth.com/mod/fabric-api) 0.170.0+26.4.1 or later
+- Fabric: requires [Fabric API](https://modrinth.com/mod/fabric-api) 0.169.4+26.4 or later
 
 ## Behaviour
 

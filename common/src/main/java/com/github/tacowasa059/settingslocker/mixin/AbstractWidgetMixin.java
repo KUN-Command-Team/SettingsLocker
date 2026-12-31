@@ -2,6 +2,7 @@ package com.github.tacowasa059.settingslocker.mixin;
 
 import com.github.tacowasa059.settingslocker.client.WidgetKeyHolder;
 import com.github.tacowasa059.settingslocker.client.WidgetKeys;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -34,7 +35,7 @@ public abstract class AbstractWidgetMixin implements WidgetKeyHolder {
 
     @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
     private void settingslocker$copyPath(MouseButtonEvent event, boolean doubleClick, CallbackInfoReturnable<Boolean> cir) {
-        if (event.button() == 1 && active && visible && !settingslocker$key.isEmpty() && isMouseOver(event.x(), event.y())) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT && active && visible && !settingslocker$key.isEmpty() && isMouseOver(event.x(), event.y())) {
             WidgetKeys.copy(settingslocker$key);
             cir.setReturnValue(true);
         }

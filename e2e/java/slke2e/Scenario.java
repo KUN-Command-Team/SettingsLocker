@@ -35,7 +35,7 @@ import java.util.List;
 
 /** サーバー側の初期設定(tools/e2e_run.py)と対になる確認手順。MOD の内部には触らない。 */
 public final class Scenario {
-    private static final int F1 = 290, F3 = 292, J = 74, B = 66, G = 71, H = 72;
+    private static final int F1 = com.mojang.blaze3d.platform.InputConstants.KEY_F1, F3 = com.mojang.blaze3d.platform.InputConstants.KEY_F3, J = com.mojang.blaze3d.platform.InputConstants.KEY_J, B = com.mojang.blaze3d.platform.InputConstants.KEY_B, G = com.mojang.blaze3d.platform.InputConstants.KEY_G, H = com.mojang.blaze3d.platform.InputConstants.KEY_H;
 
     private final Harness h;
     private final String address = setting("server");
@@ -137,7 +137,8 @@ public final class Scenario {
      */
     private void holding(int virtualKey, int scanCode, java.util.function.BooleanSupplier seen, String name, Runnable body) {
         h.run(() -> {
-            long window = org.lwjgl.glfw.GLFWNativeWin32.glfwGetWin32Window(h.mc.getWindow().handle());
+            long window = org.lwjgl.sdl.SDLProperties.SDL_GetPointerProperty(
+                    org.lwjgl.sdl.SDLVideo.SDL_GetWindowProperties(h.mc.getWindow().handle()), "SDL.window.win32.hwnd", 0);
             boolean alt = virtualKey == 0x12;
             long down = 1L | (long) scanCode << 16;
             org.lwjgl.system.windows.User32.SendMessage(null, window, alt ? 0x104 : 0x100, virtualKey, down);
@@ -156,6 +157,17 @@ public final class Scenario {
         input(key, 0, modifiers);
     }
 
+    /** 設定値ではなく、実際のウィンドウが全画面かどうか */
+    private boolean windowFullscreen() {
+        try {
+            var method = h.mc.getWindow().getClass().getDeclaredMethod("isWindowFullscreen");
+            method.setAccessible(true);
+            return (boolean) method.invoke(h.mc.getWindow());
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private boolean charts() {
         var overlay = h.mc.getDebugOverlay();
         return overlay.showProfilerChart() || overlay.showFpsCharts() || overlay.showNetworkCharts();
@@ -165,7 +177,7 @@ public final class Scenario {
         holding(0x10, 0x2A, h.mc::hasShiftDown, "Shift", () -> tap(F3, 1));
         h.check("hotkeys: Shift+F3 does nothing while " + state,
                 () -> h.mc.debugEntries.isOverlayVisible() == shown && !charts());
-        holding(0x12, 0x38, h.mc::hasAltDown, "Alt", () -> tap(F3, 4));
+        holding(0x12, 0x38, h.mc::hasAltDown, "Alt", () -> tap(F3, com.mojang.blaze3d.platform.InputConstants.MOD_ALT));
         h.check("hotkeys: Alt+F3 does nothing while " + state,
                 () -> h.mc.debugEntries.isOverlayVisible() == shown && !charts());
     }
@@ -180,19 +192,19 @@ public final class Scenario {
         var afterCtrlB = new java.util.concurrent.atomic.AtomicReference<net.minecraft.client.NarratorStatus>();
         int beforeCtrlB = refusals();
         holding(0x11, 0x1D, h.mc::hasControlDown, "Ctrl", () -> {
-            tap(B, 2);
+            tap(B, com.mojang.blaze3d.platform.InputConstants.MOD_CONTROL);
             afterCtrlB.set(h.mc.options.narrator().get());
         });
         h.check("hotkeys: Ctrl+B is refused", () -> refusals() > beforeCtrlB);
         h.check("hotkeys: Ctrl+B leaves the narrator off",
                 () -> afterCtrlB.get() == net.minecraft.client.NarratorStatus.OFF, () -> String.valueOf(afterCtrlB.get()));
 
-        refused("hotkeys: F11", () -> press(300));
+        refused("hotkeys: F11", () -> press(com.mojang.blaze3d.platform.InputConstants.KEY_F11));
         Harness.sleep(1500);
         h.check("hotkeys: F11 stays windowed",
-                () -> !h.mc.getWindow().isFullscreen() && !h.mc.options.fullscreen().get());
+                () -> !windowFullscreen() && !h.mc.options.fullscreen().get());
 
-        open(() -> new OptionsScreen(null, h.mc.options, true));
+        open(() -> new OptionsScreen(null, h.mc.options));
         h.run(() -> h.mc.getWindow().setWindowed(1000, 600));
         Harness.sleep(1500);
         value("hotkeys: resize keeps the forced option", "fov=90");
@@ -204,10 +216,10 @@ public final class Scenario {
 
         // 解除すれば F11 が効く(上の確認が空振りでないことの裏付け)
         command("locksettings @s unlock options.fullscreen true");
-        press(300);
-        h.check("hotkeys: F11 works once unlocked", () -> h.mc.getWindow().isFullscreen());
-        press(300);
-        h.check("hotkeys: F11 returns to windowed", () -> !h.mc.getWindow().isFullscreen());
+        press(com.mojang.blaze3d.platform.InputConstants.KEY_F11);
+        h.check("hotkeys: F11 works once unlocked", () -> windowFullscreen());
+        press(com.mojang.blaze3d.platform.InputConstants.KEY_F11);
+        h.check("hotkeys: F11 returns to windowed", () -> !windowFullscreen());
     }
 
     private void unlock(String path) {
@@ -238,7 +250,7 @@ public final class Scenario {
         refused("controls: F3+H without a value", () -> debugKey(H));
         set("options.fullscreen", true);
         Harness.sleep(1500);
-        h.check("controls: fullscreen value applied", () -> h.mc.getWindow().isFullscreen());
+        h.check("controls: fullscreen value applied", () -> windowFullscreen());
         set("options.fullscreen", false);
         Harness.sleep(1500);
         command("locksettings @s value options.narrator chat");
@@ -276,17 +288,17 @@ public final class Scenario {
         holding(0x10, 0x2A, h.mc::hasShiftDown, "Shift", () -> tap(F3, 1));
         h.check("controls: Shift+F3 opens the debug screen once unlocked", () -> h.mc.debugEntries.isOverlayVisible());
         pressAndWait(F3);
-        holding(0x12, 0x38, h.mc::hasAltDown, "Alt", () -> tap(F3, 4));
+        holding(0x12, 0x38, h.mc::hasAltDown, "Alt", () -> tap(F3, com.mojang.blaze3d.platform.InputConstants.MOD_ALT));
         h.check("controls: Alt+F3 opens the debug screen once unlocked", () -> h.mc.debugEntries.isOverlayVisible());
         pressAndWait(F3);
         h.run(() -> h.mc.debugEntries.setStatus(DebugScreenEntries.PLAYER_POSITION, DebugScreenEntryStatus.ALWAYS_ON));
         h.check("controls: always-on entry shows once unlocked",
                 () -> h.mc.debugEntries.isCurrentlyEnabled(DebugScreenEntries.PLAYER_POSITION));
         h.run(() -> h.mc.debugEntries.loadProfile(DebugScreenProfile.DEFAULT));
-        for (int chart = 49; chart <= 51; chart++) {
+        for (int chart = 30; chart <= 32; chart++) {
             debugKey(chart);
             Harness.sleep(300);
-            h.check("controls: F3+" + (chart - 48) + " works once unlocked", this::charts);
+            h.check("controls: F3+" + (chart - 29) + " works once unlocked", this::charts);
             debugKey(chart);
             h.run(() -> h.mc.debugEntries.setOverlayVisible(false));
         }
@@ -305,7 +317,7 @@ public final class Scenario {
         // F3+I は見ている対象をコピーするので、足元を向く
         h.run(() -> h.mc.player.setXRot(90));
         Harness.sleep(500);
-        for (var entry : new Object[][]{{"C", 67}, {"I", 73}}) {
+        for (var entry : new Object[][]{{"C", com.mojang.blaze3d.platform.InputConstants.KEY_C}, {"I", com.mojang.blaze3d.platform.InputConstants.KEY_I}}) {
             command("locksettings @s active key.debugF3+" + entry[0] + " true");
             h.run(() -> h.mc.keyboardHandler.setClipboard("untouched"));
             debugKey((int) entry[1]);
@@ -317,14 +329,14 @@ public final class Scenario {
 
         unlock("options.narrator");
         h.run(() -> h.mc.options.narrator().set(net.minecraft.client.NarratorStatus.OFF));
-        holding(0x11, 0x1D, h.mc::hasControlDown, "Ctrl", () -> tap(B, 2));
+        holding(0x11, 0x1D, h.mc::hasControlDown, "Ctrl", () -> tap(B, com.mojang.blaze3d.platform.InputConstants.MOD_CONTROL));
         h.check("controls: Ctrl+B works once unlocked",
                 () -> h.mc.options.narrator().get() != net.minecraft.client.NarratorStatus.OFF);
         h.run(() -> h.mc.options.narrator().set(net.minecraft.client.NarratorStatus.OFF));
 
         unlock("key.togglePerspective");
         CameraType camera = h.get(() -> h.mc.options.getCameraType());
-        pressAndWait(294);
+        pressAndWait(com.mojang.blaze3d.platform.InputConstants.KEY_F5);
         h.check("controls: F5 works once unlocked", () -> h.mc.options.getCameraType() != camera);
 
         unlock("chat.editBox");
@@ -347,7 +359,7 @@ public final class Scenario {
 
         unlock("options.video");
         unlock("options.fov");
-        open(() -> new OptionsScreen(null, h.mc.options, true));
+        open(() -> new OptionsScreen(null, h.mc.options));
         h.check("controls: button and slider are enabled once unlocked",
                 () -> widget("options.video").active && widget("options.fov").active);
         int fov = h.get(() -> h.mc.options.fov().get());
@@ -492,7 +504,7 @@ public final class Scenario {
                     }
                 }
             }
-            keyPressMethod.invoke(h.mc.keyboardHandler, h.mc.getWindow().handle(), action, new KeyEvent(key, 0, modifiers));
+            keyPressMethod.invoke(h.mc.keyboardHandler, h.mc.getWindow().handle(), action, new KeyEvent(key, key == B ? 'b' : 0, modifiers));
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
@@ -538,11 +550,11 @@ public final class Scenario {
         Harness.sleep(300);
         h.check("keys: F3 blocked", () -> !h.mc.debugEntries.isOverlayVisible());
         // F3+1・2・3 のグラフは F3 画面も開くので、固定中は開かないこと
-        for (int chart = 49; chart <= 51; chart++) {
+        for (int chart = 30; chart <= 32; chart++) {
             int key = chart;
-            refused("keys: F3+" + (key - 48), () -> debugKey(key));
+            refused("keys: F3+" + (key - 29), () -> debugKey(key));
             Harness.sleep(300);
-            h.check("keys: F3+" + (chart - 48) + " blocked", () -> !h.mc.debugEntries.isOverlayVisible() && !charts());
+            h.check("keys: F3+" + (chart - 29) + " blocked", () -> !h.mc.debugEntries.isOverlayVisible() && !charts());
         }
         refused("keys: F3+B", () -> debugKey(B));
         h.check("keys: F3+B blocked", () -> hitboxes());
@@ -580,7 +592,7 @@ public final class Scenario {
             net.minecraft.client.KeyMapping.resetMapping();
         });
         boolean before = h.get(this::chunkBorders);
-        debugKey(77);
+        debugKey(com.mojang.blaze3d.platform.InputConstants.KEY_M);
         h.check("debug screen: a rebound debug key is still blocked", () -> chunkBorders() == before);
         h.run(() -> {
             key.setKey(key.getDefaultKey());
@@ -633,7 +645,7 @@ public final class Scenario {
     }
 
     private void screens() {
-        open(() -> new OptionsScreen(null, h.mc.options, true));
+        open(() -> new OptionsScreen(null, h.mc.options));
         screenshot("e2e-options");
         h.check("screens: locked button disabled", () -> !widget("options.video").active);
         h.check("screens: locked slider disabled", () -> !widget("options.fov").active);
@@ -642,10 +654,14 @@ public final class Scenario {
         String clipboard = h.get(() -> h.mc.keyboardHandler.getClipboard());
         h.run(() -> {
             AbstractWidget button = widget("options.sounds");
-            h.mc.gui.screen().mouseClicked(mouse(button.getX() + 2, button.getY() + 2, 1), false);
+            h.mc.gui.screen().mouseClicked(mouse(button.getX() + 2, button.getY() + 2, com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT), false);
         });
         h.check("screens: right click copies the path", () -> h.mc.keyboardHandler.getClipboard().equals("options.sounds"),
                 () -> h.mc.keyboardHandler.getClipboard());
+        h.run(() -> h.mc.keyboardHandler.setClipboard("untouched"));
+        click(widget("options.sounds"), 0.01);
+        h.check("screens: left click does not copy the path",
+                () -> h.mc.keyboardHandler.getClipboard().equals("untouched"), () -> h.mc.keyboardHandler.getClipboard());
         h.run(() -> h.mc.keyboardHandler.setClipboard(clipboard));
 
         open(() -> new KeyBindsScreen(null, h.mc.options));
@@ -675,22 +691,22 @@ public final class Scenario {
     private void behaviour() {
         h.record("behaviour: the forced key jumps", holds(J), "");
         h.record("behaviour: the original key does nothing", !holds(32), "");
-        press(294); // F5
+        press(com.mojang.blaze3d.platform.InputConstants.KEY_F5);
         Harness.sleep(500);
         h.check("behaviour: F5 does not change the view", () -> h.mc.options.getCameraType() == CameraType.FIRST_PERSON);
         String clipboard = h.get(() -> h.mc.keyboardHandler.getClipboard());
         h.run(() -> h.mc.keyboardHandler.setClipboard("untouched"));
         h.run(() -> h.mc.player.setXRot(90));
         Harness.sleep(500);
-        for (int key : new int[]{67, 73}) {
-            String name = "behaviour: F3+" + (char) key;
+        for (int key : new int[]{com.mojang.blaze3d.platform.InputConstants.KEY_C, com.mojang.blaze3d.platform.InputConstants.KEY_I}) {
+            String name = "behaviour: F3+" + (key == com.mojang.blaze3d.platform.InputConstants.KEY_C ? "C" : "I");
             refused(name, () -> debugKey(key));
             h.check(name + " copies nothing", () -> h.mc.keyboardHandler.getClipboard().equals("untouched"),
                     () -> h.mc.keyboardHandler.getClipboard());
         }
         h.run(() -> h.mc.keyboardHandler.setClipboard(clipboard));
 
-        open(() -> new OptionsScreen(null, h.mc.options, true));
+        open(() -> new OptionsScreen(null, h.mc.options));
         click(widget("options.video"), 0.5);
         h.check("behaviour: clicking a locked button opens nothing", () -> h.mc.gui.screen() instanceof OptionsScreen);
         click(widget("options.fov"), 0.05);
@@ -701,9 +717,9 @@ public final class Scenario {
         h.run(() -> {
             double x = widget.getX() + widget.getWidth() * position;
             double y = widget.getY() + widget.getHeight() / 2.0;
-            h.mc.gui.screen().mouseClicked(mouse(x, y, 0), false);
-            h.mc.gui.screen().mouseDragged(mouse(x + 3, y, 0), 3, 0);
-            h.mc.gui.screen().mouseReleased(mouse(x + 3, y, 0));
+            h.mc.gui.screen().mouseClicked(mouse(x, y, com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT), false);
+            h.mc.gui.screen().mouseDragged(mouse(x + 3, y, com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT), 3, 0);
+            h.mc.gui.screen().mouseReleased(mouse(x + 3, y, com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT));
         });
         Harness.sleep(300);
     }
@@ -731,13 +747,13 @@ public final class Scenario {
     }
 
     private void lists() {
-        open(() -> new OptionsScreen(null, h.mc.options, true));
+        open(() -> new OptionsScreen(null, h.mc.options));
         open(() -> new net.minecraft.client.gui.screens.options.VideoSettingsScreen(h.mc.gui.screen(), h.mc, h.mc.options));
         screenshot("e2e-video");
         h.check("lists: locked option in video settings disabled", () -> !nested("options.cutoutLeaves").active);
         h.check("lists: graphics preset disabled", () -> !nested("options.graphics.preset").active);
         h.check("lists: other option in video settings enabled", () -> nested("options.ao").active);
-        open(() -> new OptionsScreen(null, h.mc.options, true));
+        open(() -> new OptionsScreen(null, h.mc.options));
         open(() -> new net.minecraft.client.gui.screens.options.SoundOptionsScreen(h.mc.gui.screen(), h.mc.options));
         screenshot("e2e-sound");
         h.check("lists: locked volume slider disabled", () -> !nested("soundCategory.music").active);

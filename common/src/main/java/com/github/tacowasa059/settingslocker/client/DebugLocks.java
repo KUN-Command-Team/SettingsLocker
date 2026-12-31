@@ -3,6 +3,7 @@ package com.github.tacowasa059.settingslocker.client;
 import com.github.tacowasa059.settingslocker.config.ForcedValues;
 import com.github.tacowasa059.settingslocker.config.SettingsData;
 import com.github.tacowasa059.settingslocker.mixin.DebugScreenOverlayAccessor;
+import com.github.tacowasa059.settingslocker.mixin.DebugRendererAccessor;
 import net.minecraft.client.Minecraft;
 
 import java.util.HashMap;
@@ -18,6 +19,11 @@ final class DebugLocks {
         for (String path : PATHS) {
             String value = data.get(path, "value");
             if (value != null && data.isLocked(path)) wanted.put(path, Boolean.parseBoolean(value));
+        }
+        // F3+G は操作の禁止が active: false なので、値の固定も同じ指定で判定する
+        String borders = data.get("key.debugF3+G", "value");
+        if (borders != null && data.isDisabled("key.debugF3+G")) {
+            wanted.put("key.debugF3+G", Boolean.parseBoolean(borders));
         }
         FORCED.apply(wanted);
     }
@@ -36,6 +42,7 @@ final class DebugLocks {
             case "key.debugF1" -> minecraft.options.hideGui;
             case "key.debugF3" -> ((DebugScreenOverlayAccessor) minecraft.getDebugOverlay()).settingslocker$isShown();
             case "key.debugF3+B" -> minecraft.getEntityRenderDispatcher().shouldRenderHitBoxes();
+            case "key.debugF3+G" -> ((DebugRendererAccessor) minecraft.debugRenderer).settingslocker$chunkBorders();
             default -> minecraft.options.advancedItemTooltips;
         };
     }
@@ -48,6 +55,9 @@ final class DebugLocks {
                 if (get(path) != value) minecraft.getDebugOverlay().toggleOverlay();
             }
             case "key.debugF3+B" -> minecraft.getEntityRenderDispatcher().setRenderHitBoxes(value);
+            case "key.debugF3+G" -> {
+                if (get(path) != value) minecraft.debugRenderer.switchRenderChunkborder();
+            }
             default -> minecraft.options.advancedItemTooltips = value;
         }
     }

@@ -89,7 +89,7 @@ def prepare_server(home, mods):
     (home / "server.properties").write_text(
         "online-mode=false\nenforce-secure-profile=false\nserver-port=%d\nlevel-type=flat\ndifficulty=peaceful\nspawn-monsters=false\nspawn-protection=0\n" % PORT)
     (home / "ops.json").write_text(
-        '[{"uuid": "%s", "name": "E2E-Tester", "level": 4, "bypassesPlayerLimit": false}]' % offline_uuid("E2E-Tester"))
+        '[{"uuid": "%s", "name": "Test-1", "level": 4, "bypassesPlayerLimit": false}]' % offline_uuid("Test-1"))
 
 
 def create_instance(loader, p, mods, jvm_args):
@@ -154,10 +154,10 @@ def run(loader):
     try:
         wait(lambda: b"Done (" in server_log.read_bytes(), server, 600, "server start")
         bat = out / "client.bat"
-        bat.write_text('@echo off\r\nstart "" "%s" -l "%s" -o E2E-Tester\r\n' % (PRISM, name), encoding="mbcs")
+        bat.write_text('@echo off\r\nstart "" "%s" --launch "%s" -a Test-1\r\n' % (PRISM, name), encoding="mbcs")
         subprocess.call(["explorer.exe", str(bat)])
         try:
-            wait(result.exists, server, 420, "client run", allow_server_exit=True)
+            wait(result.exists, server, 900, "client run", allow_server_exit=True)
             server.wait(timeout=120)
         except (SystemExit, subprocess.TimeoutExpired) as e:
             print(loader, e)

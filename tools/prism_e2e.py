@@ -18,7 +18,7 @@ from e2e_run import CONFIG, PORT, RCON, ROOT, java_home, offline_uuid, stop_serv
 
 APPDATA = Path(os.environ["APPDATA"])
 PRISM = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "PrismLauncher" / "prismlauncher.exe"
-SERVERS = Path.home() / "IdeaProjects" / "MOD" / "SettingsLocker" / "_servers"
+SERVERS = ROOT / "runs" / "servers"
 RUNTIMES = {"17": "java-runtime-gamma", "21": "java-runtime-delta", "25": "java-runtime-epsilon"}
 
 
@@ -46,7 +46,8 @@ def fabric_api(version):
 def install_server(loader, p):
     """公式の配布元からサーバーを用意し、起動する java の引数を返す"""
     mc = p["minecraft_version"]
-    home = SERVERS / ("%s-%s" % (mc, loader))
+    home = SERVERS / loader
+    home.mkdir(parents=True, exist_ok=True)
     java = str(Path(java_home()) / "bin" / "java.exe")
     if loader == "fabric":
         jar = home / "fabric-server.jar"

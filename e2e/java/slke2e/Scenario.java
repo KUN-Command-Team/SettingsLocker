@@ -51,7 +51,8 @@ public final class Scenario {
         if (out == null) return;
         Thread thread = new Thread(() -> {
             Harness h = new Harness(Path.of(out));
-            h.section("scenario", new Scenario(h)::run);
+            Scenario scenario = new Scenario(h);
+            h.section("scenario", "without-mod".equals(setting("mode")) ? scenario::withoutMod : scenario::run);
             h.finish();
             h.run(h.mc::stop);
         }, "slk-e2e");
@@ -73,6 +74,8 @@ public final class Scenario {
             h.mc.options.hideGui = false;
             h.mc.options.renderDebug = false;
             h.mc.options.advancedItemTooltips = false;
+            h.mc.options.fullscreen().set(false);
+            h.mc.options.narrator().set(net.minecraft.client.NarratorStatus.OFF);
             h.mc.options.save();
         });
         original = h.get(this::snapshot);
@@ -83,13 +86,120 @@ public final class Scenario {
         h.section("screens", this::screens);
         h.section("lists", this::lists);
         h.section("bypass", this::bypass);
+        h.section("hotkeys", this::hotkeys);
         h.section("commands", this::commands);
         h.section("own changes", this::ownChanges);
         h.section("disconnect", this::disconnect);
         h.section("rejoin", this::rejoin);
         h.section("messages", this::messages);
-        h.run(() -> h.mc.player.connection.sendCommand("stop"));
-        Harness.sleep(3000);
+        h.section("permission", this::permission); // 自分の権限を外すので最後
+    }
+
+    /** MOD を入れていないクライアントは参加できないこと */
+    private void withoutMod() {
+        if (!h.await(() -> h.mc.getOverlay() == null && h.mc.screen != null, 180)) {
+            throw new IllegalStateException("title screen not reached");
+        }
+        Harness.sleep(2000);
+        h.run(() -> ConnectScreen.startConnecting(new TitleScreen(), h.mc, ServerAddress.parseString(address),
+                new ServerData("e2e", address, false), false));
+        boolean rejected = h.await(() -> h.mc.player == null && h.mc.screen != null
+                && (h.mc.screen instanceof net.minecraft.client.gui.screens.DisconnectedScreen
+                        // Forge のチャンネル不一致画面は別の型
+                        || h.mc.screen.getClass().getSimpleName().contains("Mismatch")), 90);
+        Harness.sleep(5000);
+        h.record("without mod: cannot join", rejected && h.get(() -> h.mc.player == null), h.get(this::screenText));
+        screenshot("e2e-without-mod");
+    }
+
+    /**
+     * 修飾キーはウィンドウの実際の入力状態を見るので、このウィンドウにだけメッセージを送る。
+     * PC のキー入力は使わないので、他のウィンドウには影響しない。
+     */
+    private void holding(int virtualKey, int scanCode, java.util.function.BooleanSupplier seen, String name, Runnable body) {
+        h.run(() -> {
+            long window = org.lwjgl.glfw.GLFWNativeWin32.glfwGetWin32Window(h.mc.getWindow().getWindow());
+            boolean alt = virtualKey == 0x12;
+            long down = 1L | (long) scanCode << 16;
+            org.lwjgl.system.windows.User32.SendMessage(window, alt ? 0x104 : 0x100, virtualKey, down);
+            try {
+                h.record("hotkeys: " + name + " is seen by the game", seen.getAsBoolean(), "");
+                body.run();
+            } finally {
+                org.lwjgl.system.windows.User32.SendMessage(window, alt ? 0x105 : 0x101, virtualKey, down | 0xC0000000L);
+            }
+        });
+        Harness.sleep(500);
+    }
+
+    private void tap(int key) {
+        long window = h.mc.getWindow().getWindow();
+        h.mc.keyboardHandler.keyPress(window, key, 0, 1, 0);
+        h.mc.keyboardHandler.keyPress(window, key, 0, 0, 0);
+    }
+
+    private boolean charts() {
+        return h.mc.options.renderDebugCharts || h.mc.options.renderFpsChart;
+    }
+
+    private void shiftAndAltF3(String state, boolean shown) {
+        holding(0x10, 0x2A, Screen::hasShiftDown, "Shift", () -> tap(F3));
+        h.check("hotkeys: Shift+F3 does nothing while " + state,
+                () -> h.mc.options.renderDebug == shown && !charts());
+        holding(0x12, 0x38, Screen::hasAltDown, "Alt", () -> tap(F3));
+        h.check("hotkeys: Alt+F3 does nothing while " + state,
+                () -> h.mc.options.renderDebug == shown && !charts());
+    }
+
+    private void hotkeys() {
+        shiftAndAltF3("F3 is forced off", false);
+        command("locksettings @s value key.debugF3 true");
+        shiftAndAltF3("F3 is forced on", true);
+        command("locksettings @s value key.debugF3 false");
+
+        h.check("hotkeys: narrator is available", () -> h.mc.getNarrator().isActive());
+        holding(0x11, 0x1D, Screen::hasControlDown, "Ctrl", () -> tap(B));
+        h.check("hotkeys: Ctrl+B leaves the narrator off",
+                () -> h.mc.options.narrator().get() == net.minecraft.client.NarratorStatus.OFF);
+
+        press(300); // F11
+        Harness.sleep(1500);
+        h.check("hotkeys: F11 stays windowed",
+                () -> !h.mc.getWindow().isFullscreen() && !h.mc.options.fullscreen().get());
+
+        h.run(() -> h.mc.getWindow().setWindowed(1000, 600));
+        Harness.sleep(1500);
+        value("hotkeys: resize keeps the forced option", "fov=90");
+        value("hotkeys: resize keeps the forced key", "jump=key.keyboard.j");
+        open(() -> new OptionsScreen(null, h.mc.options));
+        h.check("hotkeys: resize keeps the slider disabled", () -> !widget("options.fov").active);
+        h.run(() -> h.mc.setScreen(null));
+        h.run(() -> h.mc.getWindow().setWindowed(854, 480));
+        Harness.sleep(1000);
+
+        // 解除すれば F11 が効く(上の確認が空振りでないことの裏付け)
+        command("locksettings @s unlock options.fullscreen true");
+        press(300);
+        h.check("hotkeys: F11 works once unlocked", () -> h.mc.getWindow().isFullscreen());
+        press(300);
+        h.check("hotkeys: F11 returns to windowed", () -> !h.mc.getWindow().isFullscreen());
+    }
+
+    private void permission() {
+        value("permission: starts from the server value", "fov=60");
+        command("deop " + h.get(() -> h.mc.getUser().getName()));
+        int before = h.get(() -> count("command.unknown.command"));
+        command("locksettings @s unlock options.fov true");
+        command("locksettings @s value options.fov 100");
+        command("locksettings config set value options.fov 33");
+        command("locksettings config save");
+        Harness.sleep(1500);
+        h.check("permission: all four commands are refused", () -> count("command.unknown.command") >= before + 4,
+                () -> String.valueOf(count("command.unknown.command") - before));
+        h.check("permission: the forced value does not change", () -> snapshot().contains("fov=60"),
+                () -> snapshot().toString());
+        h.check("permission: the server config does not change", () -> !serverFile().contains("value: '33'"),
+                this::serverFile);
     }
 
     private void connect() {

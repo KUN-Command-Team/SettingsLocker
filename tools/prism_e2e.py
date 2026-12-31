@@ -14,7 +14,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from e2e_run import CONFIG, PORT, ROOT, java_home, offline_uuid, wait  # noqa: E402
+from e2e_run import CONFIG, PORT, RCON, ROOT, java_home, offline_uuid, stop_server, wait  # noqa: E402
 
 APPDATA = Path(os.environ["APPDATA"])
 PRISM = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "PrismLauncher" / "prismlauncher.exe"
@@ -87,14 +87,14 @@ def prepare_server(home, mods):
     (home / "config" / "settingslocker.yml").write_text(CONFIG, encoding="utf-8")
     (home / "eula.txt").write_text("eula=true\n")
     (home / "server.properties").write_text(
-        "online-mode=false\nenforce-secure-profile=false\nserver-port=%d\nlevel-type=flat\ndifficulty=peaceful\nspawn-monsters=false\nspawn-protection=0\n" % PORT)
+        "online-mode=false\nenforce-secure-profile=false\nserver-port=%d\nlevel-type=flat\ndifficulty=peaceful\nspawn-monsters=false\nspawn-protection=0\n" % PORT + RCON)
     (home / "ops.json").write_text(
         '[{"uuid": "%s", "name": "Test-1", "level": 4, "bypassesPlayerLimit": false}]' % offline_uuid("Test-1"))
 
 
-def create_instance(loader, p, mods, jvm_args):
+def create_instance(loader, p, mods, jvm_args, suffix=""):
     mc = p["minecraft_version"]
-    name = "SL-E2E-%s-%s" % (mc, loader)
+    name = "SL-E2E-%s-%s%s" % (mc, loader, suffix)
     instance = APPDATA / "PrismLauncher" / "instances" / name
     if instance.exists():
         shutil.rmtree(str(instance))
@@ -126,27 +126,16 @@ def sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def run(loader):
-    p = props()
-    mc = p["minecraft_version"]
-    dist = ROOT / "jars" / ("settingslocker-%s-%s-%s.jar" % (loader, mc, p["version"]))
-    tested = sha256(dist)
-    subprocess.check_call([str(ROOT / "gradlew.bat"), "-Pe2e", "--console=plain", "-q", ":%s:e2eDist" % loader],
-                          cwd=str(ROOT), env=dict(os.environ, JAVA_HOME=java_home()), stdout=subprocess.DEVNULL)
-    harness = next((ROOT / "build" / "e2e" / "jar").glob("slk-e2e-%s*.jar" % loader)) \
-        if (ROOT / "build" / "e2e" / "jar").exists() else next((ROOT / loader / "build" / "libs").glob("*-e2e*.jar"))
-    extra = [fabric_api(p["fabric_version"])] if loader == "fabric" else []
-    out = ROOT / "build" / "e2e" / ("prism-" + loader)
-    if out.exists():
-        shutil.rmtree(str(out))
+def session(loader, p, server_mods, client_mods, out, mode):
+    """サーバーを立て、クライアントを 1 回動かす。mode は空か without-mod"""
     out.mkdir(parents=True)
     result = out / "result.txt"
-
     home, command = install_server(loader, p)
-    prepare_server(home, [dist] + extra)
+    prepare_server(home, server_mods)
     jvm = " ".join("-Dslk.e2e.%s=%s" % (k, v.as_posix() if isinstance(v, Path) else v) for k, v in (
-        ("out", result), ("server", "localhost:%d" % PORT), ("serverConfig", home / "config" / "settingslocker.yml")))
-    name, game = create_instance(loader, p, [dist, harness] + extra, jvm)
+        ("out", result), ("server", "localhost:%d" % PORT), ("serverConfig", home / "config" / "settingslocker.yml"),
+        ("mode", mode or "normal")))
+    name, game = create_instance(loader, p, client_mods, jvm, "-nomod" if mode else "")
 
     server_log = out / "server.log"
     with server_log.open("wb") as log:
@@ -157,7 +146,8 @@ def run(loader):
         bat.write_text('@echo off\r\nstart "" "%s" --launch "%s" -a Test-1\r\n' % (PRISM, name), encoding="mbcs")
         subprocess.call(["explorer.exe", str(bat)])
         try:
-            wait(result.exists, server, 900, "client run", allow_server_exit=True)
+            wait(result.exists, server, 900, "client run")
+            stop_server()
             server.wait(timeout=120)
         except (SystemExit, subprocess.TimeoutExpired) as e:
             print(loader, e)
@@ -177,8 +167,27 @@ def run(loader):
     text = result.read_text(encoding="utf-8") if result.exists() else "no result"
     print(text)
     print("\n".join(errors[:10]))
+    return "DONE failed=0" in text and not errors
+
+
+def run(loader):
+    p = props()
+    mc = p["minecraft_version"]
+    dist = ROOT / "jars" / ("settingslocker-%s-%s-%s.jar" % (loader, mc, p["version"]))
+    tested = sha256(dist)
+    subprocess.check_call([str(ROOT / "gradlew.bat"), "-Pe2e", "--console=plain", "-q", ":%s:e2eDist" % loader],
+                          cwd=str(ROOT), env=dict(os.environ, JAVA_HOME=java_home()), stdout=subprocess.DEVNULL)
+    harness = next((ROOT / "build" / "e2e" / "jar").glob("slk-e2e-%s*.jar" % loader)) \
+        if (ROOT / "build" / "e2e" / "jar").exists() else next((ROOT / loader / "build" / "libs").glob("*-e2e*.jar"))
+    extra = [fabric_api(p["fabric_version"])] if loader == "fabric" else []
+    out = ROOT / "build" / "e2e" / ("prism-" + loader)
+    if out.exists():
+        shutil.rmtree(str(out))
+    server_mods = [dist] + extra
+    ok = session(loader, p, server_mods, [dist, harness] + extra, out, "")
+    ok = session(loader, p, server_mods, [harness] + extra, out / "without-mod", "without-mod") and ok
     print("tested", dist.name, "sha256", tested)
-    return "DONE failed=0" in text and not errors and sha256(dist) == tested
+    return ok and sha256(dist) == tested
 
 
 if __name__ == "__main__":

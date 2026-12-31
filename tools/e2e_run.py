@@ -6,6 +6,8 @@
 import hashlib
 import os
 import shutil
+import socket
+import struct
 import subprocess
 import sys
 import time
@@ -14,6 +16,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PORT = 25599
+RCON_PORT = 25598
+RCON = "enable-rcon=true\nrcon.port=%d\nrcon.password=slk\n" % RCON_PORT
 CONFIG = """\
 key.jump: {unlock: false, key: J}
 key.togglePerspective: {unlock: false, key: Unknown, cameraType: FIRST_PERSON}
@@ -36,6 +40,8 @@ key.debugF3+C: {active: false}
 key.debugF3+I: {active: false}
 options.video: {unlock: false}
 chat.editBox: {unlock: false}
+options.fullscreen: {unlock: false, value: false}
+options.narrator: {unlock: false, value: "off"}
 broken.entry: 1
 """
 
@@ -69,7 +75,7 @@ def prepare(loader):
     (server / "defaultconfigs" / "forge-server.toml").write_text("[server]\nadvertiseDedicatedServerToLan = false\n")
     (server / "eula.txt").write_text("eula=true\n")
     (server / "server.properties").write_text(
-        "online-mode=false\nenforce-secure-profile=false\nserver-port=%d\nlevel-type=flat\ndifficulty=peaceful\nspawn-monsters=false\nspawn-protection=0\n" % PORT)
+        "online-mode=false\nenforce-secure-profile=false\nserver-port=%d\nlevel-type=flat\ndifficulty=peaceful\nspawn-monsters=false\nspawn-protection=0\n" % PORT + RCON)
     (server / "ops.json").write_text(
         '[{"uuid": "%s", "name": "E2E-Tester", "level": 4, "bypassesPlayerLimit": false}]' % offline_uuid("E2E-Tester"))
     (client / "options.txt").write_text(
@@ -107,6 +113,7 @@ def run(loader):
         ]), encoding="mbcs")
         subprocess.call(["explorer.exe", str(bat)])
         wait(lambda: (out / "client.exit").exists(), process, 900, "client run", allow_server_exit=True)
+        stop_server()
         try:
             process.wait(timeout=120)
         except subprocess.TimeoutExpired:
@@ -124,6 +131,21 @@ def run(loader):
     text = result.read_text(encoding="utf-8")
     print(text)
     return "DONE failed=0" in text
+
+
+def stop_server():
+    """クライアントは権限を外して終わるので、サーバーは RCON で止める"""
+    def send(connection, kind, body):
+        data = struct.pack("<ii", 1, kind) + body.encode() + b"\0\0"
+        connection.sendall(struct.pack("<i", len(data)) + data)
+        connection.recv(4096)
+
+    try:
+        with socket.create_connection(("localhost", RCON_PORT), timeout=10) as connection:
+            send(connection, 3, "slk")
+            send(connection, 2, "stop")
+    except OSError as e:
+        print("could not stop the server:", e)
 
 
 def wait(condition, server, seconds, what, allow_server_exit=False):

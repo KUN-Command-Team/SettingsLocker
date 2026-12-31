@@ -1,5 +1,8 @@
 package com.github.tacowasa059.settingslocker.mixin;
 
+import net.minecraft.client.NarratorStatus;
+import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.platform.Window;
 import com.github.tacowasa059.settingslocker.client.ClientSettings;
 import com.github.tacowasa059.settingslocker.config.DebugKeys;
 import net.minecraft.client.KeyboardHandler;
@@ -46,5 +49,28 @@ public abstract class KeyboardHandlerMixin {
         if (!ClientSettings.data().isLocked(path)) return true;
         if (notify) ClientSettings.sendRestrictionMessage();
         return false;
+    }
+
+    // 固定中のホットキーは、値を書き換えてから戻すのではなく、最初から効かせない(一瞬変わると紛らわしい)
+
+    @Redirect(method = "keyPress", at = @At(value = "INVOKE",
+            target = "Lcom/mojang/blaze3d/platform/Window;toggleFullScreen()V"))
+    private void settingslocker$toggleFullScreen(Window window) {
+        if (ClientSettings.data().isLocked("options.fullscreen")) {
+            ClientSettings.sendRestrictionMessage();
+        } else {
+            window.toggleFullScreen();
+        }
+    }
+
+    /** Ctrl+B。固定中は今の状態を返して、変わらないようにする */
+    @Redirect(method = "keyPress", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/NarratorStatus;byId(I)Lnet/minecraft/client/NarratorStatus;"))
+    private NarratorStatus settingslocker$cycleNarrator(int id) {
+        if (ClientSettings.data().isLocked("options.narrator")) {
+            ClientSettings.sendRestrictionMessage();
+            return Minecraft.getInstance().options.narrator().get();
+        }
+        return NarratorStatus.byId(id);
     }
 }

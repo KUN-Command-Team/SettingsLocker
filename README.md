@@ -6,9 +6,9 @@
 
 クライアントのキー設定とオプションをサーバー側で指定できる MOD。
 
-- Minecraft 26.1.2(Fabric / NeoForge)
+- Minecraft 26.2(Fabric / NeoForge)
 - サーバーとクライアントの両方に必要
-- Fabric 版の前提: [Fabric API](https://modrinth.com/mod/fabric-api) 0.145.4+26.1.2 以降(必須)
+- Fabric 版の前提: [Fabric API](https://modrinth.com/mod/fabric-api) 0.152.1+26.2 以降(必須)
 
 ## 動作
 

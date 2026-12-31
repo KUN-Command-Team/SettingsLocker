@@ -6,6 +6,7 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -93,9 +94,10 @@ def prepare_server(home, mods):
         '[{"uuid": "%s", "name": "Test-1", "level": 4, "bypassesPlayerLimit": false}]' % offline_uuid("Test-1"))
 
 
-def create_instance(loader, p, mods, jvm_args, suffix=""):
+def create_instance(loader, p, mods, jvm_args, record, suffix=""):
     mc = p["minecraft_version"]
-    name = "SL-E2E-%s-%s%s" % (mc, loader, suffix)
+    # 起動中のランチャーは読み込み済みの設定を上書き保存するので、画面に出さない実行は別名にする
+    name = "SL-E2E-%s-%s%s%s" % (mc, loader, suffix, "" if os.environ.get("SL_VISIBLE") else "-bg")
     instance = APPDATA / "PrismLauncher" / "instances" / name
     if instance.exists():
         shutil.rmtree(str(instance))
@@ -115,13 +117,49 @@ def create_instance(loader, p, mods, jvm_args, suffix=""):
     (instance / "instance.cfg").write_text(
         "[General]\nConfigVersion=1.3\nInstanceType=OneSix\nname=%s\nOverrideMemory=true\nMaxMemAlloc=2048\n"
         "MinMemAlloc=512\nOverrideJavaLocation=true\nJavaPath=%s\nOverrideJavaArgs=true\nJvmArgs=%s\n"
-        % (name, java.as_posix(), jvm_args), encoding="utf-8")
+        "OverrideCommands=true\nWrapperCommand=%s\n"
+        % (name, java.as_posix(), jvm_args, wrapper(record)), encoding="utf-8")
     (game / "options.txt").write_text(
         "onboardAccessibility:false\nskipMultiplayerWarning:true\njoinedFirstServer:true\n"
         "tutorialStep:none\npauseOnLostFocus:false\nsoundCategory_master:0.0\n")
     for jar in mods:
         shutil.copy(str(jar), str(game / "mods"))
     return name, game
+
+
+def wrapper(record):
+    """ゲームを画面に出ないデスクトップで起動するコマンド。画面で見たいときは SL_VISIBLE=1"""
+    if os.environ.get("SL_VISIBLE"):
+        return ""
+    parts = [Path(sys.executable), Path(__file__).resolve().parent / "hidden_desktop.py", record]
+    assert not any(" " in str(x) for x in parts), "WrapperCommand のパスに空白がある: %s" % parts
+    return " ".join(x.as_posix() for x in parts)
+
+
+def game_processes(name):
+    """このインスタンスのゲーム本体の PID"""
+    out = subprocess.check_output(["powershell", "-NoProfile", "-Command",
+                                   "Get-CimInstance Win32_Process -Filter \"Name='javaw.exe'\" | Where-Object "
+                                   "{ $_.CommandLine -match 'instances[/\\\\]%s[/\\\\]' } | "
+                                   "ForEach-Object ProcessId" % name.replace(".", "[.]")])
+    return out.decode("ascii", "ignore").split()
+
+
+def require_hidden(name, record):
+    """ランチャーが WrapperCommand を使わなかったら、画面に出たゲームをすぐ止める"""
+    if os.environ.get("SL_VISIBLE"):
+        return
+    end = time.time() + 180
+    while time.time() < end:
+        if record.exists():
+            return
+        pids = game_processes(name)
+        if pids and not record.exists():
+            for pid in pids:
+                subprocess.call(["taskkill", "/F", "/T", "/PID", pid])
+            sys.exit("%s started without the hidden desktop wrapper, stopped it" % name)
+        time.sleep(1)
+    sys.exit("%s did not start" % name)
 
 
 def sha256(path):
@@ -146,17 +184,20 @@ def session(loader, p, server_mods, client_mods, out, mode):
     jvm = " ".join("-Dslk.e2e.%s=%s" % (k, v.as_posix() if isinstance(v, Path) else v) for k, v in (
         ("out", result), ("server", "localhost:%d" % PORT), ("serverConfig", home / "config" / "settingslocker.yml"),
         ("mode", mode or "normal")))
-    name, game = create_instance(loader, p, client_mods, jvm, "-nomod" if mode else "")
+    record = out / "hidden.txt"
+    name, game = create_instance(loader, p, client_mods, jvm, record, "-nomod" if mode else "")
 
     server_log = out / "server.log"
     with server_log.open("wb") as log:
         server = subprocess.Popen(command, cwd=str(home), stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
     try:
         wait(lambda: b"Done (" in server_log.read_bytes(), server, 600, "server start")
+        time.sleep(10)  # 起動中のランチャーが、作り直した instance.cfg を読み直すのを待つ
         bat = out / "client.bat"
         bat.write_text('@echo off\r\nstart "" "%s" --launch "%s" -a Test-1\r\n' % (PRISM, name), encoding="mbcs")
         subprocess.call(["explorer.exe", str(bat)])
         try:
+            require_hidden(name, record)
             # クラッシュしたら結果は出ないので、時間切れを待たない
             crashed = lambda: any((game / "crash-reports").glob("*.txt"))
             wait(lambda: result.exists() or crashed(), server, 900, "client run")
@@ -182,6 +223,15 @@ def session(loader, p, server_mods, client_mods, out, mode):
                        if ("Mixin" in line and "ERROR" in line) or "NoClassDefFoundError" in line or "InvalidInjectionException" in line]
     # Windows で Linux / Mac 用の通信部品を試したときのバニラ側の記録
     errors = [e for e in errors if "io.netty.channel.epoll.Native" not in e and "io.netty.channel.kqueue.Native" not in e]
+    crashes = list((game / "crash-reports").glob("*.txt")) + list((home / "crash-reports").glob("*.txt"))
+    errors += ["crash report: %s" % c for c in crashes]
+    if mode:
+        # 参加できなかった理由が、この MOD がないことであること
+        logs = server_log.read_text(encoding="utf-8", errors="replace")
+        if (out / "client.log").exists():
+            logs += (out / "client.log").read_text(encoding="utf-8", errors="replace")
+        if not re.search("requires the SettingsLocker mod|settingslocker:(main|sync_)|mismatched mod channel list", logs):
+            errors.append("without mod: rejected for another reason")
     text = result.read_text(encoding="utf-8") if result.exists() else "no result"
     print(text)
     print("\n".join(errors[:10]))
@@ -192,6 +242,8 @@ def run(loader):
     p = props()
     mc = p["minecraft_version"]
     dist = ROOT / "jars" / ("settingslocker-%s-%s-%s.jar" % (loader, mc, p["version"]))
+    subprocess.check_call([str(ROOT / "gradlew.bat"), "--console=plain", "-q", "build"], cwd=str(ROOT),
+                          env=dict(os.environ, JAVA_HOME=java_home()), stdout=subprocess.DEVNULL)
     tested = sha256(dist)
     subprocess.check_call([str(ROOT / "gradlew.bat"), "-Pe2e", "--console=plain", "-q", ":%s:e2eDist" % loader],
                           cwd=str(ROOT), env=dict(os.environ, JAVA_HOME=java_home()), stdout=subprocess.DEVNULL)

@@ -1,5 +1,7 @@
 package com.github.tacowasa059.settingslocker.mixin;
 
+import org.spongepowered.asm.mixin.injection.Redirect;
+import net.minecraft.client.NarratorStatus;
 import com.github.tacowasa059.settingslocker.client.ClientSettings;
 import com.github.tacowasa059.settingslocker.config.DebugKeys;
 import net.minecraft.client.KeyboardHandler;
@@ -35,5 +37,18 @@ public abstract class KeyboardHandlerMixin {
             ClientSettings.sendRestrictionMessage();
             cir.setReturnValue(true);
         }
+    }
+
+    // 固定中のホットキーは、値を書き換えてから戻すのではなく、最初から効かせない(一瞬変わると紛らわしい)
+
+    /** Ctrl+B。固定中は今の状態を返して、変わらないようにする */
+    @Redirect(method = "keyPress", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/NarratorStatus;byId(I)Lnet/minecraft/client/NarratorStatus;"))
+    private NarratorStatus settingslocker$cycleNarrator(int id) {
+        if (ClientSettings.data().isLocked("options.narrator")) {
+            ClientSettings.sendRestrictionMessage();
+            return Minecraft.getInstance().options.narrator().get();
+        }
+        return NarratorStatus.byId(id);
     }
 }

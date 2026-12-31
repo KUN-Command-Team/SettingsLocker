@@ -9,6 +9,7 @@
     "DebugScreenEntryListMixin",
     "KeyEntryMixin",
     "KeyboardHandlerMixin",
+    "GuiMixin",
     "MinecraftMixin",
     "OptionInstanceAccessor",
     "OptionSliderMixin",

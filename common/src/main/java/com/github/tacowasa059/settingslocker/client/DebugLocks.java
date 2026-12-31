@@ -81,7 +81,7 @@ public final class DebugLocks {
     private static boolean get(String path) {
         Minecraft minecraft = Minecraft.getInstance();
         return switch (path) {
-            case "key.debugF1" -> minecraft.options.hideGui;
+            case "key.debugF1" -> minecraft.gui.hud.isHidden();
             case "key.debugF3" -> minecraft.debugEntries.isOverlayVisible();
             default -> minecraft.options.advancedItemTooltips;
         };
@@ -91,7 +91,9 @@ public final class DebugLocks {
         Minecraft minecraft = Minecraft.getInstance();
         DebugScreenEntryList entries = minecraft.debugEntries;
         switch (path) {
-            case "key.debugF1" -> minecraft.options.hideGui = value;
+            case "key.debugF1" -> {
+                if (minecraft.gui.hud.isHidden() != value) minecraft.gui.hud.toggle();
+            }
             case "key.debugF3" -> entries.setOverlayVisible(value);
             default -> minecraft.options.advancedItemTooltips = value;
         }

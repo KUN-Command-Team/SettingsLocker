@@ -70,7 +70,7 @@ public final class Scenario {
     }
 
     private void run() {
-        if (!h.await(() -> h.mc.getOverlay() == null && h.mc.screen != null, 180)) {
+        if (!h.await(() -> h.mc.gui.overlay() == null && h.mc.gui.screen() != null, 180)) {
             throw new IllegalStateException("title screen not reached");
         }
         Harness.sleep(2000);
@@ -81,7 +81,7 @@ public final class Scenario {
             h.mc.options.gamma().set(0.5);
             h.mc.options.graphicsPreset().set(net.minecraft.client.GraphicsPreset.FANCY);
             h.mc.options.invertMouseY().set(false);
-            h.mc.options.hideGui = false;
+            if (h.mc.gui.hud.isHidden() != false) h.mc.gui.hud.toggle();
             // 固定する視点と違う状態から始めて、退出後に戻ることを確かめる
             h.mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
             h.mc.options.toggleSprint().set(false);
@@ -91,7 +91,7 @@ public final class Scenario {
             h.mc.debugEntries.setStatus(DebugScreenEntries.CHUNK_BORDERS, DebugScreenEntryStatus.NEVER);
             h.mc.options.advancedItemTooltips = false;
             h.mc.options.fullscreen().set(false);
-            h.mc.options.narrator().set(net.minecraft.client.NarratorStatus.OFF);
+            h.mc.options.narrator().set(net.minecraft.client.NarratorStatus.SYSTEM);
             h.mc.options.save();
         });
         original = h.get(this::snapshot);
@@ -116,16 +116,16 @@ public final class Scenario {
 
     /** MOD を入れていないクライアントは参加できないこと */
     private void withoutMod() {
-        if (!h.await(() -> h.mc.getOverlay() == null && h.mc.screen != null, 180)) {
+        if (!h.await(() -> h.mc.gui.overlay() == null && h.mc.gui.screen() != null, 180)) {
             throw new IllegalStateException("title screen not reached");
         }
         Harness.sleep(2000);
         h.run(() -> ConnectScreen.startConnecting(new TitleScreen(), h.mc, ServerAddress.parseString(address),
                 new ServerData("e2e", address, ServerData.Type.OTHER), false, null));
-        boolean rejected = h.await(() -> h.mc.player == null && h.mc.screen != null
-                && (h.mc.screen instanceof net.minecraft.client.gui.screens.DisconnectedScreen
+        boolean rejected = h.await(() -> h.mc.player == null && h.mc.gui.screen() != null
+                && (h.mc.gui.screen() instanceof net.minecraft.client.gui.screens.DisconnectedScreen
                         // Forge のチャンネル不一致画面は別の型
-                        || h.mc.screen.getClass().getSimpleName().contains("Mismatch")), 90);
+                        || h.mc.gui.screen().getClass().getSimpleName().contains("Mismatch")), 90);
         Harness.sleep(5000);
         h.record("without mod: cannot join", rejected && h.get(() -> h.mc.player == null), h.get(this::screenText));
         screenshot("e2e-without-mod");
@@ -177,22 +177,28 @@ public final class Scenario {
         command("locksettings @s value key.debugF3 false");
 
         h.check("hotkeys: narrator is available", () -> h.mc.getNarrator().isActive());
-        holding(0x11, 0x1D, h.mc::hasControlDown, "Ctrl", () -> tap(B, 2));
+        var afterCtrlB = new java.util.concurrent.atomic.AtomicReference<net.minecraft.client.NarratorStatus>();
+        int beforeCtrlB = refusals();
+        holding(0x11, 0x1D, h.mc::hasControlDown, "Ctrl", () -> {
+            tap(B, 2);
+            afterCtrlB.set(h.mc.options.narrator().get());
+        });
+        h.check("hotkeys: Ctrl+B is refused", () -> refusals() > beforeCtrlB);
         h.check("hotkeys: Ctrl+B leaves the narrator off",
-                () -> h.mc.options.narrator().get() == net.minecraft.client.NarratorStatus.OFF);
+                () -> afterCtrlB.get() == net.minecraft.client.NarratorStatus.OFF, () -> String.valueOf(afterCtrlB.get()));
 
-        press(300); // F11
+        refused("hotkeys: F11", () -> press(300));
         Harness.sleep(1500);
         h.check("hotkeys: F11 stays windowed",
                 () -> !h.mc.getWindow().isFullscreen() && !h.mc.options.fullscreen().get());
 
+        open(() -> new OptionsScreen(null, h.mc.options, true));
         h.run(() -> h.mc.getWindow().setWindowed(1000, 600));
         Harness.sleep(1500);
         value("hotkeys: resize keeps the forced option", "fov=90");
         value("hotkeys: resize keeps the forced key", "jump=key.keyboard.j");
-        open(() -> new OptionsScreen(null, h.mc.options, true));
         h.check("hotkeys: resize keeps the slider disabled", () -> !widget("options.fov").active);
-        h.run(() -> h.mc.setScreen(null));
+        h.run(() -> h.mc.gui.setScreen(null));
         h.run(() -> h.mc.getWindow().setWindowed(854, 480));
         Harness.sleep(1000);
 
@@ -226,6 +232,19 @@ public final class Scenario {
      * 値を指定した固定もここで確かめる。
      */
     private void controls() {
+        command("locksettings @s active settingslocker.restrictedMessage true");
+        command("locksettings @s unlock key.debugF3+H false");
+        h.run(() -> h.mc.options.advancedItemTooltips = false);
+        refused("controls: F3+H without a value", () -> debugKey(H));
+        set("options.fullscreen", true);
+        Harness.sleep(1500);
+        h.check("controls: fullscreen value applied", () -> h.mc.getWindow().isFullscreen());
+        set("options.fullscreen", false);
+        Harness.sleep(1500);
+        command("locksettings @s value options.narrator chat");
+        h.check("controls: narrator value applied",
+                () -> h.mc.options.narrator().get() == net.minecraft.client.NarratorStatus.CHAT);
+        command("locksettings @s value options.narrator off");
         command("locksettings @s unlock key.debugF3+H false");
         set("key.debugF3+H", false);
         debugKey(H);
@@ -241,19 +260,29 @@ public final class Scenario {
         debugKey(H);
 
         set("key.debugF1", true);
-        h.check("controls: F1 value is applied", () -> h.mc.options.hideGui);
+        h.check("controls: F1 value is applied", () -> h.mc.gui.hud.isHidden());
         pressAndWait(F1);
-        h.check("controls: locked F1 keeps the HUD hidden", () -> h.mc.options.hideGui);
+        h.check("controls: locked F1 keeps the HUD hidden", () -> h.mc.gui.hud.isHidden());
         unlock("key.debugF1");
-        h.check("controls: F1 state restored on unlock", () -> !h.mc.options.hideGui);
+        h.check("controls: F1 state restored on unlock", () -> !h.mc.gui.hud.isHidden());
         pressAndWait(F1);
-        h.check("controls: F1 works once unlocked", () -> h.mc.options.hideGui);
+        h.check("controls: F1 works once unlocked", () -> h.mc.gui.hud.isHidden());
         pressAndWait(F1);
 
         unlock("key.debugF3");
         pressAndWait(F3);
         h.check("controls: F3 works once unlocked", () -> h.mc.debugEntries.isOverlayVisible());
         pressAndWait(F3);
+        holding(0x10, 0x2A, h.mc::hasShiftDown, "Shift", () -> tap(F3, 1));
+        h.check("controls: Shift+F3 opens the debug screen once unlocked", () -> h.mc.debugEntries.isOverlayVisible());
+        pressAndWait(F3);
+        holding(0x12, 0x38, h.mc::hasAltDown, "Alt", () -> tap(F3, 4));
+        h.check("controls: Alt+F3 opens the debug screen once unlocked", () -> h.mc.debugEntries.isOverlayVisible());
+        pressAndWait(F3);
+        h.run(() -> h.mc.debugEntries.setStatus(DebugScreenEntries.PLAYER_POSITION, DebugScreenEntryStatus.ALWAYS_ON));
+        h.check("controls: always-on entry shows once unlocked",
+                () -> h.mc.debugEntries.isCurrentlyEnabled(DebugScreenEntries.PLAYER_POSITION));
+        h.run(() -> h.mc.debugEntries.loadProfile(DebugScreenProfile.DEFAULT));
         for (int chart = 49; chart <= 51; chart++) {
             debugKey(chart);
             Harness.sleep(300);
@@ -287,6 +316,7 @@ public final class Scenario {
         h.run(() -> h.mc.keyboardHandler.setClipboard(clipboard));
 
         unlock("options.narrator");
+        h.run(() -> h.mc.options.narrator().set(net.minecraft.client.NarratorStatus.OFF));
         holding(0x11, 0x1D, h.mc::hasControlDown, "Ctrl", () -> tap(B, 2));
         h.check("controls: Ctrl+B works once unlocked",
                 () -> h.mc.options.narrator().get() != net.minecraft.client.NarratorStatus.OFF);
@@ -299,7 +329,7 @@ public final class Scenario {
 
         unlock("chat.editBox");
         open(() -> new ChatScreen("", false));
-        h.run(() -> h.mc.screen.charTyped(new CharacterEvent('a')));
+        h.run(() -> h.mc.gui.screen().charTyped(new CharacterEvent('a')));
         h.check("controls: chat box accepts typing once unlocked", () -> chatText().equals("a"), this::chatText);
 
         open(() -> new net.minecraft.client.gui.screens.options.controls.ControlsScreen(null, h.mc.options));
@@ -325,8 +355,8 @@ public final class Scenario {
         h.check("controls: dragging an unlocked slider changes the value", () -> h.mc.options.fov().get() != fov);
         click(widget("options.video"), 0.5);
         h.check("controls: clicking an unlocked button opens the screen",
-                () -> !(h.mc.screen instanceof OptionsScreen));
-        h.run(() -> h.mc.setScreen(null));
+                () -> !(h.mc.gui.screen() instanceof OptionsScreen));
+        h.run(() -> h.mc.gui.setScreen(null));
         // 権限の確認が使う状態に戻す
         command("locksettings @s unlock options.fov false");
         command("locksettings @s value options.fov 60");
@@ -338,20 +368,21 @@ public final class Scenario {
         for (String path : new String[]{"key.debugF1", "key.debugF3", "key.debugF3+G", "key.debugF3+H"}) {
             set(path, true);
         }
-        h.check("restore: debug views are forced on", () -> h.mc.options.hideGui
-                && h.mc.debugEntries.isOverlayVisible() && chunkBorders() && tooltips(), () -> debugState());
+        set("key.debugF3+B", false);
+        h.check("restore: debug views are forced on", () -> h.mc.gui.hud.isHidden()
+                && h.mc.debugEntries.isOverlayVisible() && chunkBorders() && tooltips() && !hitboxes(), () -> debugState());
         h.run(() -> {
             h.mc.disconnectFromWorld(net.minecraft.network.chat.Component.literal("e2e"));
-            h.mc.setScreen(new TitleScreen());
+            h.mc.gui.setScreen(new TitleScreen());
         });
         Harness.sleep(3000);
-        h.check("restore: debug views return after leaving", () -> !h.mc.options.hideGui
-                && !h.mc.debugEntries.isOverlayVisible() && !chunkBorders() && !tooltips(), () -> debugState());
+        h.check("restore: debug views return after leaving", () -> !h.mc.gui.hud.isHidden()
+                && !h.mc.debugEntries.isOverlayVisible() && !chunkBorders() && !tooltips() && hitboxes(), () -> debugState());
         connect();
     }
 
     private String debugState() {
-        return "F1=" + h.mc.options.hideGui + " F3=" + h.mc.debugEntries.isOverlayVisible()
+        return "F1=" + h.mc.gui.hud.isHidden() + " F3=" + h.mc.debugEntries.isOverlayVisible()
                 + " G=" + chunkBorders() + " H=" + tooltips();
     }
 
@@ -375,14 +406,14 @@ public final class Scenario {
     private void connect() {
         h.run(() -> ConnectScreen.startConnecting(new TitleScreen(), h.mc, ServerAddress.parseString(address),
                 new ServerData("e2e", address, ServerData.Type.OTHER), false, null));
-        if (!h.await(() -> h.mc.player != null && h.mc.screen == null, 120)) {
+        if (!h.await(() -> h.mc.player != null && h.mc.gui.screen() == null, 120)) {
             throw new IllegalStateException("could not join " + address + " screen=" + h.get(this::screenText));
         }
         Harness.sleep(3000);
     }
 
     private String screenText() {
-        Screen screen = h.mc.screen;
+        Screen screen = h.mc.gui.screen();
         if (screen == null) return "none, player=" + h.mc.player;
         StringBuilder text = new StringBuilder(screen.getClass().getSimpleName() + " " + screen.getTitle().getString());
         for (Field field : screen.getClass().getDeclaredFields()) {
@@ -426,6 +457,9 @@ public final class Scenario {
     }
 
     private void join() {
+        h.check("join: message shown", () -> count("settingslocker.playerjoin.message") > 0);
+        h.check("join: narrator value applied",
+                () -> h.mc.options.narrator().get() == net.minecraft.client.NarratorStatus.OFF);
         value("join: key locked to J", "jump=key.keyboard.j");
         value("join: perspective key unbound", "perspective=key.keyboard.unknown");
         h.check("join: camera forced to first person", () -> h.mc.options.getCameraType() == CameraType.FIRST_PERSON);
@@ -485,28 +519,40 @@ public final class Scenario {
         return h.mc.debugEntries.isCurrentlyEnabled(DebugScreenEntries.ENTITY_HITBOXES);
     }
 
+    private int refusals() {
+        return count("settingslocker.restricted.message");
+    }
+
+    /** 操作が MOD に拒否されたことを確かめる */
+    private void refused(String name, Runnable input) {
+        int before = refusals();
+        input.run();
+        h.check(name + " is refused", () -> refusals() > before);
+    }
+
     private void keys() {
-        press(F1);
+        refused("keys: F1", () -> press(F1));
         Harness.sleep(300);
-        h.check("keys: F1 blocked", () -> !h.mc.options.hideGui);
-        press(F3);
+        h.check("keys: F1 blocked", () -> !h.mc.gui.hud.isHidden());
+        refused("keys: F3", () -> press(F3));
         Harness.sleep(300);
         h.check("keys: F3 blocked", () -> !h.mc.debugEntries.isOverlayVisible());
         // F3+1・2・3 のグラフは F3 画面も開くので、固定中は開かないこと
         for (int chart = 49; chart <= 51; chart++) {
-            debugKey(chart);
+            int key = chart;
+            refused("keys: F3+" + (key - 48), () -> debugKey(key));
             Harness.sleep(300);
-            h.check("keys: F3+" + (chart - 48) + " blocked", () -> !h.mc.debugEntries.isOverlayVisible());
+            h.check("keys: F3+" + (chart - 48) + " blocked", () -> !h.mc.debugEntries.isOverlayVisible() && !charts());
         }
-        debugKey(B);
+        refused("keys: F3+B", () -> debugKey(B));
         h.check("keys: F3+B blocked", () -> hitboxes());
         boolean chunkBefore = h.get(() -> chunkBorders());
-        debugKey(G);
+        refused("keys: F3+G", () -> debugKey(G));
         h.check("keys: F3+G blocked", () -> chunkBorders() == chunkBefore);
         debugKey(H);
         h.check("keys: unlocked F3+H still works", () -> h.mc.options.advancedItemTooltips);
         debugKey(H);
-        h.check("keys: restriction message shown", () -> log().contains("[settingslocker]"));
+        h.check("keys: restriction message shown", () -> refusals() > 0);
     }
 
     private boolean chunkBorders() {
@@ -568,20 +614,20 @@ public final class Scenario {
     }
 
     private AbstractWidget widget(String key) {
-        for (GuiEventListener child : h.mc.screen.children()) {
+        for (GuiEventListener child : h.mc.gui.screen().children()) {
             if (child instanceof AbstractWidget widget && keyOf(widget).equals(key)) return widget;
         }
         throw new IllegalStateException("no widget " + key);
     }
 
     private void open(java.util.function.Supplier<Screen> screen) {
-        h.run(() -> h.mc.setScreen(screen.get()));
+        h.run(() -> h.mc.gui.setScreen(screen.get()));
         Harness.sleep(1000);
     }
 
     private void screenshot(String name) {
         Harness.sleep(500);
-        h.run(() -> Screenshot.grab(h.mc.gameDirectory, name + ".png", h.mc.getMainRenderTarget(), 1, message -> {
+        h.run(() -> Screenshot.grab(h.mc.gameDirectory, name + ".png", h.mc.gameRenderer.mainRenderTarget(), 1, message -> {
         }));
         Harness.sleep(500);
     }
@@ -596,7 +642,7 @@ public final class Scenario {
         String clipboard = h.get(() -> h.mc.keyboardHandler.getClipboard());
         h.run(() -> {
             AbstractWidget button = widget("options.sounds");
-            h.mc.screen.mouseClicked(mouse(button.getX() + 2, button.getY() + 2, 1), false);
+            h.mc.gui.screen().mouseClicked(mouse(button.getX() + 2, button.getY() + 2, 1), false);
         });
         h.check("screens: right click copies the path", () -> h.mc.keyboardHandler.getClipboard().equals("options.sounds"),
                 () -> h.mc.keyboardHandler.getClipboard());
@@ -608,10 +654,10 @@ public final class Scenario {
         h.check("screens: other key entry enabled", () -> changeButton("key.sneak").active);
 
         open(() -> new ChatScreen("", false));
-        h.run(() -> h.mc.screen.charTyped(new CharacterEvent('a')));
+        h.run(() -> h.mc.gui.screen().charTyped(new CharacterEvent('a')));
         screenshot("e2e-chat");
         h.check("screens: locked chat box rejects typing", () -> chatText().isEmpty(), this::chatText);
-        h.run(() -> h.mc.setScreen(null));
+        h.run(() -> h.mc.gui.setScreen(null));
     }
 
     private void key(int key, int action) {
@@ -634,15 +680,19 @@ public final class Scenario {
         h.check("behaviour: F5 does not change the view", () -> h.mc.options.getCameraType() == CameraType.FIRST_PERSON);
         String clipboard = h.get(() -> h.mc.keyboardHandler.getClipboard());
         h.run(() -> h.mc.keyboardHandler.setClipboard("untouched"));
-        debugKey(67);
-        debugKey(73);
-        h.check("behaviour: F3+C and F3+I copy nothing", () -> h.mc.keyboardHandler.getClipboard().equals("untouched"),
-                () -> h.mc.keyboardHandler.getClipboard());
+        h.run(() -> h.mc.player.setXRot(90));
+        Harness.sleep(500);
+        for (int key : new int[]{67, 73}) {
+            String name = "behaviour: F3+" + (char) key;
+            refused(name, () -> debugKey(key));
+            h.check(name + " copies nothing", () -> h.mc.keyboardHandler.getClipboard().equals("untouched"),
+                    () -> h.mc.keyboardHandler.getClipboard());
+        }
         h.run(() -> h.mc.keyboardHandler.setClipboard(clipboard));
 
         open(() -> new OptionsScreen(null, h.mc.options, true));
         click(widget("options.video"), 0.5);
-        h.check("behaviour: clicking a locked button opens nothing", () -> h.mc.screen instanceof OptionsScreen);
+        h.check("behaviour: clicking a locked button opens nothing", () -> h.mc.gui.screen() instanceof OptionsScreen);
         click(widget("options.fov"), 0.05);
         value("behaviour: dragging a locked slider changes nothing", "fov=90");
     }
@@ -651,9 +701,9 @@ public final class Scenario {
         h.run(() -> {
             double x = widget.getX() + widget.getWidth() * position;
             double y = widget.getY() + widget.getHeight() / 2.0;
-            h.mc.screen.mouseClicked(mouse(x, y, 0), false);
-            h.mc.screen.mouseDragged(mouse(x + 3, y, 0), 3, 0);
-            h.mc.screen.mouseReleased(mouse(x + 3, y, 0));
+            h.mc.gui.screen().mouseClicked(mouse(x, y, 0), false);
+            h.mc.gui.screen().mouseDragged(mouse(x + 3, y, 0), 3, 0);
+            h.mc.gui.screen().mouseReleased(mouse(x + 3, y, 0));
         });
         Harness.sleep(300);
     }
@@ -675,38 +725,46 @@ public final class Scenario {
     }
 
     private AbstractWidget nested(String key) {
-        AbstractWidget widget = deep(h.mc.screen, key);
+        AbstractWidget widget = deep(h.mc.gui.screen(), key);
         if (widget == null) throw new IllegalStateException("no widget " + key);
         return widget;
     }
 
     private void lists() {
         open(() -> new OptionsScreen(null, h.mc.options, true));
-        open(() -> new net.minecraft.client.gui.screens.options.VideoSettingsScreen(h.mc.screen, h.mc, h.mc.options));
+        open(() -> new net.minecraft.client.gui.screens.options.VideoSettingsScreen(h.mc.gui.screen(), h.mc, h.mc.options));
         screenshot("e2e-video");
         h.check("lists: locked option in video settings disabled", () -> !nested("options.cutoutLeaves").active);
         h.check("lists: graphics preset disabled", () -> !nested("options.graphics.preset").active);
         h.check("lists: other option in video settings enabled", () -> nested("options.ao").active);
         open(() -> new OptionsScreen(null, h.mc.options, true));
-        open(() -> new net.minecraft.client.gui.screens.options.SoundOptionsScreen(h.mc.screen, h.mc.options));
+        open(() -> new net.minecraft.client.gui.screens.options.SoundOptionsScreen(h.mc.gui.screen(), h.mc.options));
         screenshot("e2e-sound");
         h.check("lists: locked volume slider disabled", () -> !nested("soundCategory.music").active);
     }
 
     private void bypass() {
+        h.run(() -> {
+            h.mc.options.keyDrop.setKey(com.mojang.blaze3d.platform.InputConstants.getKey("key.keyboard.g"));
+            net.minecraft.client.KeyMapping.resetMapping();
+        });
         open(() -> new KeyBindsScreen(null, h.mc.options));
         h.run(() -> ((net.minecraft.client.gui.components.Button) nested("controls.resetAll")).onPress(new KeyEvent(257, 0, 0)));
+        h.check("bypass: reset all really ran", () -> h.mc.options.keyDrop.saveString().equals("key.keyboard.q"),
+                () -> h.mc.options.keyDrop.saveString());
         value("bypass: reset all keys keeps the forced key", "jump=key.keyboard.j");
-        h.run(() -> h.mc.setScreen(null));
+        h.run(() -> h.mc.gui.setScreen(null));
         h.run(() -> {
             h.mc.options.fov().set(50);
             h.mc.options.keyJump.setKey(com.mojang.blaze3d.platform.InputConstants.getKey("key.keyboard.space"));
             net.minecraft.client.KeyMapping.resetMapping();
-            h.mc.options.hideGui = true;
+            if (h.mc.gui.hud.isHidden() != true) h.mc.gui.hud.toggle();
         });
         value("bypass: an option changed by other code is put back", "fov=90");
         value("bypass: a key changed by other code is put back", "jump=key.keyboard.j");
-        h.run(() -> h.mc.options.hideGui = false);
+        h.run(() -> {
+            if (h.mc.gui.hud.isHidden()) h.mc.gui.hud.toggle();
+        });
         h.run(() -> h.mc.reloadResourcePacks());
         Harness.sleep(8000);
         value("bypass: still forced after reloading resources", "fov=90");
@@ -723,13 +781,13 @@ public final class Scenario {
         press(F1);
         Harness.sleep(1000);
         h.check("messages: restriction message can be turned off", () -> count("settingslocker.restricted.message") == before);
-        h.check("messages: still restricted without the message", () -> !h.mc.options.hideGui);
+        h.check("messages: still restricted without the message", () -> !h.mc.gui.hud.isHidden());
 
         command("locksettings config set active settingslocker.joinMessage false");
         int joins = h.get(() -> count("settingslocker.playerjoin.message"));
         h.run(() -> {
             h.mc.disconnectFromWorld(net.minecraft.network.chat.Component.literal("e2e"));
-            h.mc.setScreen(new TitleScreen());
+            h.mc.gui.setScreen(new TitleScreen());
         });
         Harness.sleep(2000);
         connect();
@@ -737,7 +795,7 @@ public final class Scenario {
     }
 
     private String chatText() {
-        for (GuiEventListener child : h.mc.screen.children()) {
+        for (GuiEventListener child : h.mc.gui.screen().children()) {
             if (child instanceof EditBox box) return box.getValue();
         }
         throw new IllegalStateException("no chat box");
@@ -745,7 +803,7 @@ public final class Scenario {
 
     private AbstractWidget changeButton(String name) {
         try {
-            for (GuiEventListener child : h.mc.screen.children()) {
+            for (GuiEventListener child : h.mc.gui.screen().children()) {
                 if (!(child instanceof KeyBindsList list)) continue;
                 for (Object entry : list.children()) {
                     if (!(entry instanceof KeyBindsList.KeyEntry)) continue;
@@ -830,7 +888,7 @@ public final class Scenario {
     private void disconnect() {
         h.run(() -> {
             h.mc.disconnectFromWorld(net.minecraft.network.chat.Component.literal("e2e"));
-            h.mc.setScreen(new TitleScreen());
+            h.mc.gui.setScreen(new TitleScreen());
         });
         Harness.sleep(3000);
         List<String> expected = new ArrayList<>(original);

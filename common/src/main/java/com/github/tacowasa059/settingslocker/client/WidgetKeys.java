@@ -31,7 +31,7 @@ public final class WidgetKeys {
 
     /** キー割り当て画面のボタンは KeyEntry 側で扱う */
     public static boolean isKeyBindScreen() {
-        var screen = Minecraft.getInstance().screen;
+        var screen = Minecraft.getInstance().gui.screen();
         return screen != null && screen.getTitle().getContents() instanceof TranslatableContents contents
                 && contents.getKey().equals("controls.keybinds.title");
     }

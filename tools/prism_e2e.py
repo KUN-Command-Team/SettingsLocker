@@ -96,7 +96,8 @@ def prepare_server(home, mods):
 
 def create_instance(loader, p, mods, jvm_args, record, suffix=""):
     mc = p["minecraft_version"]
-    name = "SL-E2E-%s-%s%s" % (mc, loader, suffix)
+    # 起動中のランチャーは読み込み済みの設定を上書き保存するので、画面に出さない実行は別名にする
+    name = "SL-E2E-%s-%s%s%s" % (mc, loader, suffix, "" if os.environ.get("SL_VISIBLE") else "-bg")
     instance = APPDATA / "PrismLauncher" / "instances" / name
     if instance.exists():
         shutil.rmtree(str(instance))
@@ -181,6 +182,7 @@ def session(loader, p, server_mods, client_mods, out, mode):
         server = subprocess.Popen(command, cwd=str(home), stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
     try:
         wait(lambda: b"Done (" in server_log.read_bytes(), server, 600, "server start")
+        time.sleep(10)  # 起動中のランチャーが、作り直した instance.cfg を読み直すのを待つ
         bat = out / "client.bat"
         bat.write_text('@echo off\r\nstart "" "%s" --launch "%s" -a Test-1\r\n' % (PRISM, name), encoding="mbcs")
         subprocess.call(["explorer.exe", str(bat)])

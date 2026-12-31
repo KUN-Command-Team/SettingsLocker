@@ -9,6 +9,12 @@
 #  or
 # 対象modのlangファイルなどから対象となるパスを見つけてください。
 
+## このMODのメッセージ(active: falseで表示しない)
+settingslocker.joinMessage:
+  active: true # 参加時
+settingslocker.restrictedMessage:
+  active: true # 制限中の操作をしたとき
+
 ## ZOOM設定
 ### Optifine ZOOM設定
 of.key.zoom:

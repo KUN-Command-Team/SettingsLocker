@@ -38,6 +38,33 @@ class ForcedValuesTest {
     }
 
     @Test
+    void enforcePutsBackForcedItemsOnly() {
+        forced.apply(Map.of("fov", 90));
+        values.put("fov", 30);
+        values.put("volume", 10);
+        assertTrue(forced.enforce());
+        assertEquals(Map.of("fov", 90, "volume", 10), values);
+        assertFalse(forced.enforce());
+    }
+
+    @Test
+    void enforceDoesNothingAfterRestore() {
+        forced.apply(Map.of("fov", 90));
+        forced.restore();
+        values.put("fov", 30);
+        assertFalse(forced.enforce());
+        assertEquals(30, values.get("fov"));
+    }
+
+    @Test
+    void aValueTheGameClampsIsAcceptedInsteadOfRetriedForever() {
+        ForcedValues<String, Integer> clamped = new ForcedValues<>(values::get, (k, v) -> values.put(k, Math.min(v, 100)));
+        clamped.apply(Map.of("fov", 500));
+        assertEquals(100, values.get("fov"));
+        assertFalse(clamped.enforce());
+    }
+
+    @Test
     void reportsNoChangeWhenNothingDiffers() {
         assertFalse(forced.apply(Map.of("fov", 70)));
         assertFalse(forced.restore());

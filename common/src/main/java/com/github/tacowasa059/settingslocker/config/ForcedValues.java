@@ -13,6 +13,7 @@ public final class ForcedValues<K, V> {
     private final Function<K, V> get;
     private final BiConsumer<K, V> set;
     private final Map<K, V> originals = new LinkedHashMap<>();
+    private final Map<K, V> forced = new LinkedHashMap<>();
 
     public ForcedValues(Function<K, V> get, BiConsumer<K, V> set) {
         this.get = get;
@@ -27,12 +28,24 @@ public final class ForcedValues<K, V> {
         for (K key : released) {
             changed |= write(key, originals.remove(key));
         }
+        forced.clear();
         for (Map.Entry<K, V> entry : wanted.entrySet()) {
             K key = entry.getKey();
             if (!originals.containsKey(key)) {
                 originals.put(key, get.apply(key));
             }
-            changed |= write(key, entry.getValue());
+            if (write(key, entry.getValue())) changed = true;
+            // ゲーム側が範囲内に丸めた場合は、その値を強制値にする
+            forced.put(key, get.apply(key));
+        }
+        return changed;
+    }
+
+    /** 他の操作で書き換えられた強制中の値を戻す。戻した場合は true */
+    public boolean enforce() {
+        boolean changed = false;
+        for (Map.Entry<K, V> entry : forced.entrySet()) {
+            changed |= write(entry.getKey(), entry.getValue());
         }
         return changed;
     }

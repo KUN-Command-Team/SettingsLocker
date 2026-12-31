@@ -31,17 +31,23 @@ public final class Scenario {
     private static final int F1 = 290, F3 = 292, J = 74, B = 66, G = 71, H = 72;
 
     private final Harness h;
-    private final String address = System.getenv("SLK_E2E_SERVER");
-    private final Path serverConfig = Path.of(System.getenv("SLK_E2E_SERVER_CONFIG"));
+    private final String address = setting("server");
+    private final Path serverConfig = Path.of(setting("serverConfig"));
     private List<String> original;
 
     private Scenario(Harness h) {
         this.h = h;
     }
 
-    /** 環境変数がなければ何もしない */
+    /** JVM 引数 -Dslk.e2e.X か、環境変数 SLK_E2E_X から読む */
+    private static String setting(String name) {
+        return System.getProperty("slk.e2e." + name,
+                System.getenv("SLK_E2E_" + name.replaceAll("([A-Z])", "_$1").toUpperCase(java.util.Locale.ROOT)));
+    }
+
+    /** 指定がなければ何もしない */
     public static void start() {
-        String out = System.getenv("SLK_E2E_OUT");
+        String out = setting("out");
         if (out == null) return;
         Thread thread = new Thread(() -> {
             Harness h = new Harness(Path.of(out));
@@ -73,11 +79,15 @@ public final class Scenario {
         connect();
         h.section("join", this::join);
         h.section("keys", this::keys);
+        h.section("behaviour", this::behaviour);
         h.section("screens", this::screens);
+        h.section("lists", this::lists);
+        h.section("bypass", this::bypass);
         h.section("commands", this::commands);
         h.section("own changes", this::ownChanges);
         h.section("disconnect", this::disconnect);
         h.section("rejoin", this::rejoin);
+        h.section("messages", this::messages);
         h.run(() -> h.mc.player.connection.sendCommand("stop"));
         Harness.sleep(3000);
     }
@@ -113,6 +123,7 @@ public final class Scenario {
         list.add("jump=" + o.keyJump.saveString());
         list.add("perspective=" + o.keyTogglePerspective.saveString());
         list.add("fov=" + o.fov().get());
+        list.add("chat=" + o.chatVisibility().get().name());
         list.add("gamma=" + o.gamma().get());
         list.add("clouds=" + o.cloudStatus().get());
         list.add("music=" + o.getSoundSourceOptionInstance(SoundSource.MUSIC).get());
@@ -136,6 +147,7 @@ public final class Scenario {
         value("join: integer option", "fov=90");
         value("join: double option above 1.0", "gamma=10.0");
         value("join: enum option", "clouds=OFF");
+        value("join: chat shows commands only", "chat=SYSTEM");
         value("join: sound volume", "music=0.25");
         value("join: toggle option alias", "sneakToggle=true");
         value("join: arm option", "mainHand=LEFT");
@@ -153,13 +165,30 @@ public final class Scenario {
         });
     }
 
+    private Method debugKeyMethod;
+
+    /**
+     * handleDebugKeys を型で探す。同じ形の別メソッド(チャンクのデバッグ用)があるので、
+     * F3+Q(ヘルプ)を処理できる方を本物とする。
+     */
+    private Method findDebugKeyMethod() throws ReflectiveOperationException {
+        List<Method> found = new ArrayList<>();
+        for (Method method : h.mc.keyboardHandler.getClass().getDeclaredMethods()) {
+            if (method.getReturnType() != boolean.class || method.getParameterCount() != 1
+                    || method.getParameterTypes()[0] != int.class) continue;
+            method.setAccessible(true);
+            if ((boolean) method.invoke(h.mc.keyboardHandler, 81)) found.add(method);
+        }
+        if (found.size() != 1) throw new IllegalStateException("handleDebugKeys candidates: " + found);
+        return found.get(0);
+    }
+
     /** F3 を押しながらの操作は実キーの状態を見るので、処理メソッドを直接呼ぶ */
     private void debugKey(int key) {
         h.run(() -> {
             try {
-                Method method = h.mc.keyboardHandler.getClass().getDeclaredMethod("handleDebugKeys", int.class);
-                method.setAccessible(true);
-                method.invoke(h.mc.keyboardHandler, key);
+                if (debugKeyMethod == null) debugKeyMethod = findDebugKeyMethod();
+                debugKeyMethod.invoke(h.mc.keyboardHandler, key);
             } catch (ReflectiveOperationException e) {
                 throw new IllegalStateException(e);
             }
@@ -186,12 +215,19 @@ public final class Scenario {
 
     private boolean chunkBorders() {
         try {
-            Field field = h.mc.debugRenderer.getClass().getDeclaredField("renderChunkborder");
-            field.setAccessible(true);
+            Field field = fieldOfType(h.mc.debugRenderer.getClass(), boolean.class); // renderChunkborder
             return field.getBoolean(h.mc.debugRenderer);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private static Field fieldOfType(Class<?> owner, Class<?> type) {
+        Field field = java.util.Arrays.stream(owner.getDeclaredFields())
+                .filter(f -> f.getType() == type && !java.lang.reflect.Modifier.isStatic(f.getModifiers()))
+                .findFirst().orElseThrow();
+        field.setAccessible(true);
+        return field;
     }
 
     private String log() {
@@ -204,7 +240,7 @@ public final class Scenario {
 
     private static String keyOf(AbstractWidget widget) {
         if (!(widget.getMessage().getContents() instanceof TranslatableContents contents)) return "";
-        if (contents.getKey().equals("options.generic_value") && contents.getArgs()[0] instanceof net.minecraft.network.chat.Component name
+        if (contents.getKey().matches("options\\.(generic|percent)_value") && contents.getArgs()[0] instanceof net.minecraft.network.chat.Component name
                 && name.getContents() instanceof TranslatableContents inner) {
             return inner.getKey();
         }
@@ -258,6 +294,124 @@ public final class Scenario {
         h.run(() -> h.mc.setScreen(null));
     }
 
+    private void key(int key, int action) {
+        h.run(() -> h.mc.keyboardHandler.keyPress(h.mc.getWindow().getWindow(), key, 0, action, 0));
+    }
+
+    private boolean holds(int key) {
+        key(key, 1);
+        boolean down = h.get(() -> h.mc.options.keyJump.isDown());
+        key(key, 0);
+        return down;
+    }
+
+    /** 状態の値ではなく、操作した結果を確かめる */
+    private void behaviour() {
+        h.record("behaviour: the forced key jumps", holds(J), "");
+        h.record("behaviour: the original key does nothing", !holds(32), "");
+        press(294); // F5
+        Harness.sleep(500);
+        h.check("behaviour: F5 does not change the view", () -> h.mc.options.getCameraType() == CameraType.FIRST_PERSON);
+        String clipboard = h.get(() -> h.mc.keyboardHandler.getClipboard());
+        h.run(() -> h.mc.keyboardHandler.setClipboard("untouched"));
+        debugKey(67);
+        debugKey(73);
+        h.check("behaviour: F3+C and F3+I copy nothing", () -> h.mc.keyboardHandler.getClipboard().equals("untouched"),
+                () -> h.mc.keyboardHandler.getClipboard());
+        h.run(() -> h.mc.keyboardHandler.setClipboard(clipboard));
+
+        open(() -> new OptionsScreen(null, h.mc.options));
+        click(widget("options.video"), 0.5);
+        h.check("behaviour: clicking a locked button opens nothing", () -> h.mc.screen instanceof OptionsScreen);
+        click(widget("options.fov"), 0.05);
+        value("behaviour: dragging a locked slider changes nothing", "fov=90");
+    }
+
+    private void click(AbstractWidget widget, double position) {
+        h.run(() -> {
+            double x = widget.getX() + widget.getWidth() * position;
+            double y = widget.getY() + widget.getHeight() / 2.0;
+            h.mc.screen.mouseClicked(x, y, 0);
+            h.mc.screen.mouseDragged(x + 3, y, 0, 3, 0);
+            h.mc.screen.mouseReleased(x + 3, y, 0);
+        });
+        Harness.sleep(300);
+    }
+
+    /** 一覧の中にあるウィジェットも探す */
+    private static AbstractWidget deep(GuiEventListener parent, String key) {
+        if (parent instanceof net.minecraft.client.gui.components.events.ContainerEventHandler container) {
+            for (GuiEventListener child : container.children()) {
+                if (child instanceof AbstractWidget widget && keyOf(widget).equals(key)) return widget;
+                AbstractWidget found = deep(child, key);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private AbstractWidget nested(String key) {
+        AbstractWidget widget = deep(h.mc.screen, key);
+        if (widget == null) throw new IllegalStateException("no widget " + key);
+        return widget;
+    }
+
+    private void lists() {
+        open(() -> new OptionsScreen(null, h.mc.options));
+        open(() -> new net.minecraft.client.gui.screens.VideoSettingsScreen(h.mc.screen, h.mc.options));
+        screenshot("e2e-video");
+        h.check("lists: locked option in video settings disabled", () -> !nested("options.graphics").active);
+        h.check("lists: other option in video settings enabled", () -> nested("options.ao").active);
+        open(() -> new OptionsScreen(null, h.mc.options));
+        open(() -> new net.minecraft.client.gui.screens.SoundOptionsScreen(h.mc.screen, h.mc.options));
+        screenshot("e2e-sound");
+        h.check("lists: locked volume slider disabled", () -> !nested("soundCategory.music").active);
+    }
+
+    private void bypass() {
+        open(() -> new KeyBindsScreen(null, h.mc.options));
+        h.run(() -> ((net.minecraft.client.gui.components.Button) nested("controls.resetAll")).onPress());
+        value("bypass: reset all keys keeps the forced key", "jump=key.keyboard.j");
+        h.run(() -> h.mc.setScreen(null));
+        h.run(() -> {
+            h.mc.options.fov().set(50);
+            h.mc.options.keyJump.setKey(com.mojang.blaze3d.platform.InputConstants.getKey("key.keyboard.space"));
+            net.minecraft.client.KeyMapping.resetMapping();
+            h.mc.options.hideGui = true;
+        });
+        value("bypass: an option changed by other code is put back", "fov=90");
+        value("bypass: a key changed by other code is put back", "jump=key.keyboard.j");
+        h.run(() -> h.mc.options.hideGui = false);
+        h.run(() -> h.mc.reloadResourcePacks());
+        Harness.sleep(8000);
+        value("bypass: still forced after reloading resources", "fov=90");
+    }
+
+    private int count(String translationKey) {
+        String text = net.minecraft.network.chat.Component.translatable(translationKey).getString();
+        return log().split(java.util.regex.Pattern.quote(text), -1).length - 1;
+    }
+
+    private void messages() {
+        command("locksettings config set active settingslocker.restrictedMessage false");
+        int before = count("settingslocker.restricted.message");
+        press(F1);
+        Harness.sleep(1000);
+        h.check("messages: restriction message can be turned off", () -> count("settingslocker.restricted.message") == before);
+        h.check("messages: still restricted without the message", () -> !h.mc.options.hideGui);
+
+        command("locksettings config set active settingslocker.joinMessage false");
+        int joins = h.get(() -> count("settingslocker.playerjoin.message"));
+        h.run(() -> {
+            h.mc.level.disconnect();
+            h.mc.clearLevel();
+            h.mc.setScreen(new TitleScreen());
+        });
+        Harness.sleep(2000);
+        connect();
+        h.check("messages: join message can be turned off", () -> count("settingslocker.playerjoin.message") == joins);
+    }
+
     private String chatText() {
         for (GuiEventListener child : h.mc.screen.children()) {
             if (child instanceof EditBox box) return box.getValue();
@@ -271,12 +425,11 @@ public final class Scenario {
                 if (!(child instanceof KeyBindsList list)) continue;
                 for (Object entry : list.children()) {
                     if (!(entry instanceof KeyBindsList.KeyEntry)) continue;
-                    Field nameField = entry.getClass().getDeclaredField("name");
-                    nameField.setAccessible(true);
+                    Field nameField = fieldOfType(entry.getClass(), net.minecraft.network.chat.Component.class);
                     var component = (net.minecraft.network.chat.Component) nameField.get(entry);
                     if (component.getContents() instanceof TranslatableContents contents && contents.getKey().equals(name)) {
-                        Field button = entry.getClass().getDeclaredField("changeButton");
-                        button.setAccessible(true);
+                        // 宣言順の最初のボタンが changeButton
+                        Field button = fieldOfType(entry.getClass(), net.minecraft.client.gui.components.Button.class);
                         return (AbstractWidget) button.get(entry);
                     }
                 }
@@ -288,7 +441,15 @@ public final class Scenario {
     }
 
     private void command(String command) {
-        h.run(() -> h.mc.player.connection.sendCommand(command));
+        h.run(() -> {
+            // チャット非表示だとコマンドも送れないので、同じ処理内で一時的に表示にして送る
+            var chat = h.mc.options.chatVisibility();
+            if (chat.get() == net.minecraft.world.entity.player.ChatVisiblity.HIDDEN) {
+                chat.set(net.minecraft.world.entity.player.ChatVisiblity.FULL);
+                h.mc.options.broadcastOptions();
+            }
+            h.mc.player.connection.sendCommand(command);
+        });
         Harness.sleep(700);
     }
 
@@ -322,6 +483,10 @@ public final class Scenario {
         }
         command("locksettings config reload");
         value("commands: config reload applies the file", "fov=60");
+        command("locksettings @s value options.chat.visibility hidden");
+        value("commands: chat can be turned off", "chat=HIDDEN");
+        command("locksettings @s value options.chat.visibility full");
+        value("commands: chat can be turned on", "chat=FULL");
     }
 
     private void ownChanges() {

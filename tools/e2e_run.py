@@ -18,6 +18,7 @@ CONFIG = """\
 key.jump: {unlock: false, key: J}
 key.togglePerspective: {unlock: false, key: Unknown, cameraType: FIRST_PERSON}
 options.fov: {unlock: false, value: 90}
+options.chat.visibility: {unlock: false, value: system}
 options.gamma: {unlock: false, value: 10}
 options.renderClouds: {unlock: false, value: "off"}
 soundCategory.music: {unlock: false, value: 0.25}
@@ -31,6 +32,8 @@ key.debugF3: {unlock: false}
 key.debugF3+B: {unlock: false, value: true}
 key.debugF3+H: {unlock: true, value: false}
 key.debugF3+G: {active: false}
+key.debugF3+C: {active: false}
+key.debugF3+I: {active: false}
 options.video: {unlock: false}
 chat.editBox: {unlock: false}
 broken.entry: 1
@@ -66,7 +69,7 @@ def prepare(loader):
     (server / "defaultconfigs" / "forge-server.toml").write_text("[server]\nadvertiseDedicatedServerToLan = false\n")
     (server / "eula.txt").write_text("eula=true\n")
     (server / "server.properties").write_text(
-        "online-mode=false\nenforce-secure-profile=false\nserver-port=%d\nlevel-type=flat\nspawn-protection=0\n" % PORT)
+        "online-mode=false\nenforce-secure-profile=false\nserver-port=%d\nlevel-type=flat\ndifficulty=peaceful\nspawn-monsters=false\nspawn-protection=0\n" % PORT)
     (server / "ops.json").write_text(
         '[{"uuid": "%s", "name": "E2E-Tester", "level": 4, "bypassesPlayerLimit": false}]' % offline_uuid("E2E-Tester"))
     (client / "options.txt").write_text(

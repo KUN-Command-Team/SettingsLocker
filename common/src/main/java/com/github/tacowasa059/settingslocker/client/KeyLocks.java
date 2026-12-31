@@ -44,6 +44,11 @@ final class KeyLocks {
         return CameraType.FIRST_PERSON;
     }
 
+    static void enforce() {
+        if (KEYS.enforce()) KeyMapping.resetMapping();
+        CAMERA.enforce();
+    }
+
     static void restore() {
         if (KEYS.restore()) KeyMapping.resetMapping();
         CAMERA.restore();

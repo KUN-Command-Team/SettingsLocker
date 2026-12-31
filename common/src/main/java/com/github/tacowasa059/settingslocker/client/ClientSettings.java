@@ -32,6 +32,13 @@ public final class ClientSettings {
         OptionLocks.apply(data);
     }
 
+    /** 毎ティック呼ぶ。「すべてリセット」や F11 などで外れた強制値を戻す。 */
+    public static void tick() {
+        KeyLocks.enforce();
+        DebugLocks.enforce();
+        OptionLocks.enforce();
+    }
+
     public static void onDisconnect() {
         data = new SettingsData();
         KeyLocks.restore();
@@ -41,7 +48,7 @@ public final class ClientSettings {
 
     public static void sendRestrictionMessage() {
         var player = Minecraft.getInstance().player;
-        if (player != null) {
+        if (player != null && !data.isDisabled(SettingsData.RESTRICTED_MESSAGE)) {
             player.sendSystemMessage(RestrictionMessage.create());
         }
     }

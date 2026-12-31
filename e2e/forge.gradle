@@ -27,3 +27,19 @@ legacyForge {
         }
     }
 }
+
+// 本番環境(Prism)に入れるテスト用 jar。配布物とは別に build/e2e に出力する。
+tasks.register('e2eJar', Jar) {
+    from sourceSets.e2e.output
+    archiveClassifier = 'e2e-dev'
+}
+obfuscation {
+    reobfuscate(tasks.named('e2eJar'), sourceSets.e2e) {
+        archiveClassifier = 'e2e'
+    }
+}
+tasks.register('e2eDist', Copy) {
+    from(tasks.named('reobfE2eJar'))
+    into rootProject.file('build/e2e/jar')
+    rename { 'slk-e2e-forge.jar' }
+}

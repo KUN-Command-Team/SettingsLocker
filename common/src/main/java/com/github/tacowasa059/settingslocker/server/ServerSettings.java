@@ -86,7 +86,9 @@ public final class ServerSettings {
 
     public static void onPlayerJoin(ServerPlayer player) {
         Services.PLATFORM.send(player, new SyncAllMessage(data.entries()));
-        player.sendSystemMessage(Component.literal(ChatFormatting.GREEN + "[settingslocker]")
-                .append(Component.translatable("settingslocker.playerjoin.message")));
+        if (!data.isDisabled(SettingsData.JOIN_MESSAGE)) {
+            player.sendSystemMessage(Component.literal(ChatFormatting.GREEN + "[settingslocker]")
+                    .append(Component.translatable("settingslocker.playerjoin.message")));
+        }
     }
 }

@@ -69,6 +69,10 @@ public final class OptionLocks {
         if (FORCED.apply(wanted)) save(options);
     }
 
+    static void enforce() {
+        if (FORCED.enforce()) save(Minecraft.getInstance().options);
+    }
+
     static void restore() {
         if (FORCED.restore()) save(Minecraft.getInstance().options);
     }

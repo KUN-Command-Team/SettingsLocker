@@ -21,6 +21,10 @@ final class DebugLocks {
         FORCED.apply(wanted);
     }
 
+    static void enforce() {
+        FORCED.enforce();
+    }
+
     static void restore() {
         FORCED.restore();
     }

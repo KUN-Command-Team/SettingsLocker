@@ -15,6 +15,10 @@ import java.util.regex.Pattern;
 
 /** path -> (category -> value)。サーバーとクライアントはそれぞれ別のインスタンスを持つ。 */
 public final class SettingsData {
+    /** active: false で、参加時のメッセージを出さない */
+    public static final String JOIN_MESSAGE = "settingslocker.joinMessage";
+    /** active: false で、制限中の操作をしたときのメッセージを出さない */
+    public static final String RESTRICTED_MESSAGE = "settingslocker.restrictedMessage";
     private static final Pattern NUMBER = Pattern.compile("-?\\d+(\\.\\d+)?");
 
     private final Map<String, Map<String, String>> entries = new LinkedHashMap<>();

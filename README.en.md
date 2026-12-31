@@ -17,6 +17,7 @@ A mod that lets the server decide client key bindings and options.
 - Locked buttons, sliders and key entries are disabled. Forced values are put back if "Reset all" or anything else changes them
 - Right-click a button to copy its setting path to the clipboard
 - `key.debugF3+G` (chunk borders): `active: false` plus `value` forces them shown or hidden
+- Locking `options.narrator` / `options.fullscreen` also disables Ctrl+B / F11
 - Keys added by other mods can be locked. Options added by other mods can only be enabled or disabled
 - Fabric: clients without this mod cannot join
 

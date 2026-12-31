@@ -78,7 +78,7 @@ public final class Scenario {
             h.mc.options.renderDebug = false;
             h.mc.options.advancedItemTooltips = false;
             h.mc.options.fullscreen().set(false);
-            h.mc.options.narrator().set(net.minecraft.client.NarratorStatus.OFF);
+            h.mc.options.narrator().set(net.minecraft.client.NarratorStatus.SYSTEM);
             h.mc.options.save();
         });
         original = h.get(this::snapshot);
@@ -163,20 +163,26 @@ public final class Scenario {
         command("locksettings @s value key.debugF3 false");
 
         h.check("hotkeys: narrator is available", () -> h.mc.getNarrator().isActive());
-        holding(0x11, 0x1D, Screen::hasControlDown, "Ctrl", () -> tap(B));
+        var afterCtrlB = new java.util.concurrent.atomic.AtomicReference<net.minecraft.client.NarratorStatus>();
+        int beforeCtrlB = refusals();
+        holding(0x11, 0x1D, Screen::hasControlDown, "Ctrl", () -> {
+            tap(B);
+            afterCtrlB.set(h.mc.options.narrator().get());
+        });
+        h.check("hotkeys: Ctrl+B is refused", () -> refusals() > beforeCtrlB);
         h.check("hotkeys: Ctrl+B leaves the narrator off",
-                () -> h.mc.options.narrator().get() == net.minecraft.client.NarratorStatus.OFF);
+                () -> afterCtrlB.get() == net.minecraft.client.NarratorStatus.OFF, () -> String.valueOf(afterCtrlB.get()));
 
-        press(300); // F11
+        refused("hotkeys: F11", () -> press(300));
         Harness.sleep(1500);
         h.check("hotkeys: F11 stays windowed",
                 () -> !h.mc.getWindow().isFullscreen() && !h.mc.options.fullscreen().get());
 
+        open(() -> new OptionsScreen(null, h.mc.options));
         h.run(() -> h.mc.getWindow().setWindowed(1000, 600));
         Harness.sleep(1500);
         value("hotkeys: resize keeps the forced option", "fov=90");
         value("hotkeys: resize keeps the forced key", "jump=key.keyboard.j");
-        open(() -> new OptionsScreen(null, h.mc.options));
         h.check("hotkeys: resize keeps the slider disabled", () -> !widget("options.fov").active);
         h.run(() -> h.mc.setScreen(null));
         h.run(() -> h.mc.getWindow().setWindowed(854, 480));
@@ -212,6 +218,19 @@ public final class Scenario {
      * 値を指定した固定もここで確かめる。
      */
     private void controls() {
+        command("locksettings @s active settingslocker.restrictedMessage true");
+        command("locksettings @s unlock key.debugF3+H false");
+        h.run(() -> h.mc.options.advancedItemTooltips = false);
+        refused("controls: F3+H without a value", () -> debugKey(H));
+        set("options.fullscreen", true);
+        Harness.sleep(1500);
+        h.check("controls: fullscreen value applied", () -> h.mc.getWindow().isFullscreen());
+        set("options.fullscreen", false);
+        Harness.sleep(1500);
+        command("locksettings @s value options.narrator chat");
+        h.check("controls: narrator value applied",
+                () -> h.mc.options.narrator().get() == net.minecraft.client.NarratorStatus.CHAT);
+        command("locksettings @s value options.narrator off");
         command("locksettings @s unlock key.debugF3+H false");
         set("key.debugF3+H", false);
         debugKey(H);
@@ -272,6 +291,7 @@ public final class Scenario {
         h.run(() -> h.mc.keyboardHandler.setClipboard(clipboard));
 
         unlock("options.narrator");
+        h.run(() -> h.mc.options.narrator().set(net.minecraft.client.NarratorStatus.OFF));
         holding(0x11, 0x1D, Screen::hasControlDown, "Ctrl", () -> tap(B));
         h.check("controls: Ctrl+B works once unlocked",
                 () -> h.mc.options.narrator().get() != net.minecraft.client.NarratorStatus.OFF);
@@ -323,8 +343,9 @@ public final class Scenario {
         for (String path : new String[]{"key.debugF1", "key.debugF3", "key.debugF3+G", "key.debugF3+H"}) {
             set(path, true);
         }
+        set("key.debugF3+B", false);
         h.check("restore: debug views are forced on", () -> h.mc.options.hideGui
-                && h.mc.options.renderDebug && chunkBorders() && tooltips(), () -> debugState());
+                && h.mc.options.renderDebug && chunkBorders() && tooltips() && !h.mc.getEntityRenderDispatcher().shouldRenderHitBoxes(), () -> debugState());
         h.run(() -> {
             h.mc.level.disconnect();
             h.mc.clearLevel();
@@ -332,7 +353,7 @@ public final class Scenario {
         });
         Harness.sleep(3000);
         h.check("restore: debug views return after leaving", () -> !h.mc.options.hideGui
-                && !h.mc.options.renderDebug && !chunkBorders() && !tooltips(), () -> debugState());
+                && !h.mc.options.renderDebug && !chunkBorders() && !tooltips() && h.mc.getEntityRenderDispatcher().shouldRenderHitBoxes(), () -> debugState());
         connect();
     }
 
@@ -409,6 +430,9 @@ public final class Scenario {
     }
 
     private void join() {
+        h.check("join: message shown", () -> count("settingslocker.playerjoin.message") > 0);
+        h.check("join: narrator value applied",
+                () -> h.mc.options.narrator().get() == net.minecraft.client.NarratorStatus.OFF);
         value("join: key locked to J", "jump=key.keyboard.j");
         value("join: perspective key unbound", "perspective=key.keyboard.unknown");
         h.check("join: camera forced to first person", () -> h.mc.options.getCameraType() == CameraType.FIRST_PERSON);
@@ -464,22 +488,33 @@ public final class Scenario {
         });
     }
 
+    private int refusals() {
+        return count("settingslocker.restricted.message");
+    }
+
+    /** 操作が MOD に拒否されたことを確かめる */
+    private void refused(String name, Runnable input) {
+        int before = refusals();
+        input.run();
+        h.check(name + " is refused", () -> refusals() > before);
+    }
+
     private void keys() {
-        press(F1);
+        refused("keys: F1", () -> press(F1));
         Harness.sleep(300);
         h.check("keys: F1 blocked", () -> !h.mc.options.hideGui);
-        press(F3);
+        refused("keys: F3", () -> press(F3));
         Harness.sleep(300);
         h.check("keys: F3 blocked", () -> !h.mc.options.renderDebug);
-        debugKey(B);
+        refused("keys: F3+B", () -> debugKey(B));
         h.check("keys: F3+B blocked", () -> h.mc.getEntityRenderDispatcher().shouldRenderHitBoxes());
         boolean chunkBefore = h.get(() -> chunkBorders());
-        debugKey(G);
+        refused("keys: F3+G", () -> debugKey(G));
         h.check("keys: F3+G blocked", () -> chunkBorders() == chunkBefore);
         debugKey(H);
         h.check("keys: unlocked F3+H still works", () -> h.mc.options.advancedItemTooltips);
         debugKey(H);
-        h.check("keys: restriction message shown", () -> log().contains("[settingslocker]"));
+        h.check("keys: restriction message shown", () -> refusals() > 0);
     }
 
     private boolean chunkBorders() {
@@ -583,10 +618,14 @@ public final class Scenario {
         h.check("behaviour: F5 does not change the view", () -> h.mc.options.getCameraType() == CameraType.FIRST_PERSON);
         String clipboard = h.get(() -> h.mc.keyboardHandler.getClipboard());
         h.run(() -> h.mc.keyboardHandler.setClipboard("untouched"));
-        debugKey(67);
-        debugKey(73);
-        h.check("behaviour: F3+C and F3+I copy nothing", () -> h.mc.keyboardHandler.getClipboard().equals("untouched"),
-                () -> h.mc.keyboardHandler.getClipboard());
+        h.run(() -> h.mc.player.setXRot(90));
+        Harness.sleep(500);
+        for (int key : new int[]{67, 73}) {
+            String name = "behaviour: F3+" + (char) key;
+            refused(name, () -> debugKey(key));
+            h.check(name + " copies nothing", () -> h.mc.keyboardHandler.getClipboard().equals("untouched"),
+                    () -> h.mc.keyboardHandler.getClipboard());
+        }
         h.run(() -> h.mc.keyboardHandler.setClipboard(clipboard));
 
         open(() -> new OptionsScreen(null, h.mc.options));
@@ -638,8 +677,14 @@ public final class Scenario {
     }
 
     private void bypass() {
+        h.run(() -> {
+            h.mc.options.keyDrop.setKey(com.mojang.blaze3d.platform.InputConstants.getKey("key.keyboard.g"));
+            net.minecraft.client.KeyMapping.resetMapping();
+        });
         open(() -> new KeyBindsScreen(null, h.mc.options));
         h.run(() -> ((net.minecraft.client.gui.components.Button) nested("controls.resetAll")).onPress());
+        h.check("bypass: reset all really ran", () -> h.mc.options.keyDrop.saveString().equals("key.keyboard.q"),
+                () -> h.mc.options.keyDrop.saveString());
         value("bypass: reset all keys keeps the forced key", "jump=key.keyboard.j");
         h.run(() -> h.mc.setScreen(null));
         h.run(() -> {

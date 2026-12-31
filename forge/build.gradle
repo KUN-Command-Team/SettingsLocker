@@ -92,3 +92,5 @@ sourceSets.each {
 tasks.named('jar') { archiveClassifier = 'slim' }
 tasks.named('shadowJar') { archiveClassifier = '' }
 tasks.named('assemble') { dependsOn 'shadowJar' }
+
+if (project.hasProperty('e2e')) apply from: rootProject.file('e2e/forge.gradle')

@@ -1,0 +1,7 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "MIT"
+
+[[mods]]
+modId = "settingslocker_e2e"
+version = "1.0.0"

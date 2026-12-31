@@ -7,11 +7,11 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.ConnectScreen;
-import net.minecraft.client.gui.screens.OptionsScreen;
+import net.minecraft.client.gui.screens.options.OptionsScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.gui.screens.controls.KeyBindsList;
-import net.minecraft.client.gui.screens.controls.KeyBindsScreen;
+import net.minecraft.client.gui.screens.options.controls.KeyBindsList;
+import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -71,7 +71,7 @@ public final class Scenario {
             h.mc.options.gamma().set(0.5);
             h.mc.options.renderDistance().set(8);
             h.mc.options.hideGui = false;
-            h.mc.options.renderDebug = false;
+            if (h.mc.getDebugOverlay().showDebugScreen()) h.mc.getDebugOverlay().toggleOverlay();
             h.mc.options.advancedItemTooltips = false;
             h.mc.options.save();
         });
@@ -94,7 +94,7 @@ public final class Scenario {
 
     private void connect() {
         h.run(() -> ConnectScreen.startConnecting(new TitleScreen(), h.mc, ServerAddress.parseString(address),
-                new ServerData("e2e", address, false), false));
+                new ServerData("e2e", address, ServerData.Type.OTHER), false, null));
         if (!h.await(() -> h.mc.player != null && h.mc.screen == null, 120)) {
             throw new IllegalStateException("could not join " + address + " screen=" + h.get(this::screenText));
         }
@@ -201,7 +201,13 @@ public final class Scenario {
         h.check("keys: F1 blocked", () -> !h.mc.options.hideGui);
         press(F3);
         Harness.sleep(300);
-        h.check("keys: F3 blocked", () -> !h.mc.options.renderDebug);
+        h.check("keys: F3 blocked", () -> !h.mc.getDebugOverlay().showDebugScreen());
+        // F3+1・2・3 のグラフは F3 画面も開くので、固定中は開かないこと
+        for (int chart = 49; chart <= 51; chart++) {
+            debugKey(chart);
+            Harness.sleep(300);
+            h.check("keys: F3+" + (chart - 48) + " blocked", () -> !h.mc.getDebugOverlay().showDebugScreen());
+        }
         debugKey(B);
         h.check("keys: F3+B blocked", () -> h.mc.getEntityRenderDispatcher().shouldRenderHitBoxes());
         boolean chunkBefore = h.get(() -> chunkBorders());
@@ -358,12 +364,12 @@ public final class Scenario {
 
     private void lists() {
         open(() -> new OptionsScreen(null, h.mc.options));
-        open(() -> new net.minecraft.client.gui.screens.VideoSettingsScreen(h.mc.screen, h.mc.options));
+        open(() -> new net.minecraft.client.gui.screens.options.VideoSettingsScreen(h.mc.screen, h.mc, h.mc.options));
         screenshot("e2e-video");
         h.check("lists: locked option in video settings disabled", () -> !nested("options.graphics").active);
         h.check("lists: other option in video settings enabled", () -> nested("options.ao").active);
         open(() -> new OptionsScreen(null, h.mc.options));
-        open(() -> new net.minecraft.client.gui.screens.SoundOptionsScreen(h.mc.screen, h.mc.options));
+        open(() -> new net.minecraft.client.gui.screens.options.SoundOptionsScreen(h.mc.screen, h.mc.options));
         screenshot("e2e-sound");
         h.check("lists: locked volume slider disabled", () -> !nested("soundCategory.music").active);
     }
@@ -404,7 +410,7 @@ public final class Scenario {
         int joins = h.get(() -> count("settingslocker.playerjoin.message"));
         h.run(() -> {
             h.mc.level.disconnect();
-            h.mc.clearLevel();
+            h.mc.disconnect();
             h.mc.setScreen(new TitleScreen());
         });
         Harness.sleep(2000);
@@ -506,7 +512,7 @@ public final class Scenario {
     private void disconnect() {
         h.run(() -> {
             h.mc.level.disconnect();
-            h.mc.clearLevel();
+            h.mc.disconnect();
             h.mc.setScreen(new TitleScreen());
         });
         Harness.sleep(3000);

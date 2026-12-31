@@ -40,3 +40,5 @@ tasks.named('remapJar') {
     dependsOn tasks.named('shadowJar')
     inputFile = tasks.named('shadowJar').flatMap { it.archiveFile }
 }
+
+if (project.hasProperty('e2e')) apply from: rootProject.file('e2e/fabric.gradle')

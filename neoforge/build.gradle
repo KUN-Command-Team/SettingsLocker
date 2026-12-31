@@ -52,3 +52,5 @@ dependencies {
     // 開発環境の起動用(配布 jar には relocate して取り込む)
     additionalRuntimeClasspath "org.yaml:snakeyaml:${snakeyaml_version}"
 }
+
+if (project.hasProperty('e2e')) apply from: rootProject.file('e2e/neoforge.gradle')

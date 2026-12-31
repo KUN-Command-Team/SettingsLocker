@@ -1,45 +1,14 @@
-// -Pe2e のときだけ読み込む。配布 jar には含めない。
+// -Pe2e のときだけ読み込む。配布 jar には含めない。本番環境(Prism)に入れるテスト用 jar を作る。
 sourceSets {
     e2e {
         java.srcDirs = [rootProject.file('e2e/java'), rootProject.file('e2e/forge/java')]
         resources.srcDirs = [rootProject.file('e2e/forge/resources')]
         compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
-        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
     }
 }
 
-legacyForge {
-    addModdingDependenciesTo sourceSets.e2e
-    mods {
-        settingslocker_e2e {
-            sourceSet sourceSets.e2e
-        }
-    }
-    runs {
-        client {
-            sourceSet = sourceSets.e2e
-            gameDirectory = file('run/e2e-client')
-            programArguments.addAll '--username', 'E2E-Tester'
-        }
-        server {
-            gameDirectory = file('run/e2e-server')
-            loadedMods = [mods.settingslocker]
-        }
-    }
-}
-
-// 本番環境(Prism)に入れるテスト用 jar。配布物とは別に build/e2e に出力する。
-tasks.register('e2eJar', Jar) {
+tasks.register('e2eDist', Jar) {
     from sourceSets.e2e.output
-    archiveClassifier = 'e2e-dev'
-}
-obfuscation {
-    reobfuscate(tasks.named('e2eJar'), sourceSets.e2e) {
-        archiveClassifier = 'e2e'
-    }
-}
-tasks.register('e2eDist', Copy) {
-    from(tasks.named('reobfE2eJar'))
-    into rootProject.file('build/e2e/jar')
-    rename { 'slk-e2e-forge.jar' }
+    destinationDirectory = rootProject.file('build/e2e/jar')
+    archiveFileName = 'slk-e2e-forge.jar'
 }

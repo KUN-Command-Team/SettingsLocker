@@ -5,7 +5,8 @@ import com.github.tacowasa059.settingslocker.config.SettingsData;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.debug.DebugScreenEntries;
 import net.minecraft.client.gui.components.debug.DebugScreenEntryList;
-import net.minecraft.resources.Identifier;
+import net.minecraft.client.gui.components.debug.DebugScreenEntry;
+import net.minecraft.resources.ResourceKey;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -22,7 +23,7 @@ public final class DebugLocks {
     private static final ForcedValues<String, Boolean> FORCED = new ForcedValues<>(DebugLocks::get, DebugLocks::set);
     private static final String[] PATHS = {"key.debugF1", "key.debugF3", "key.debugF3+H"};
     /** 固定中の項目 -> 表示するか */
-    private static final Map<Identifier, Boolean> ENTRIES = new LinkedHashMap<>();
+    private static final Map<ResourceKey<DebugScreenEntry>, Boolean> ENTRIES = new LinkedHashMap<>();
     private static boolean overlayLocked;
 
     static void apply(SettingsData data) {
@@ -40,7 +41,7 @@ public final class DebugLocks {
     }
 
     /** 値の指定がなければ、固定した時点の状態を保つ */
-    private static void pin(Identifier entry, boolean locked, String value) {
+    private static void pin(ResourceKey<DebugScreenEntry> entry, boolean locked, String value) {
         if (!locked) {
             ENTRIES.remove(entry);
         } else if (value != null) {
@@ -51,7 +52,7 @@ public final class DebugLocks {
     }
 
     /** 表示する項目の一覧を作り直した直後に呼ぶ */
-    public static void filter(List<Identifier> enabled, boolean overlayVisible) {
+    public static void filter(List<ResourceKey<DebugScreenEntry>> enabled, boolean overlayVisible) {
         if (overlayLocked && !overlayVisible) {
             // 当たり判定とチャンク境界は別の設定で扱う。それ以外は「常に表示」にしていても出さない
             enabled.removeIf(entry -> !entry.equals(DebugScreenEntries.ENTITY_HITBOXES)

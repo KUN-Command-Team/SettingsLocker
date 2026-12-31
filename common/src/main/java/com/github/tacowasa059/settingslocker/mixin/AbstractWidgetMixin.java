@@ -26,6 +26,17 @@ public abstract class AbstractWidgetMixin implements WidgetKeyHolder {
 
     @Inject(method = "<init>", at = @At("TAIL"))
     private void settingslocker$onInit(int x, int y, int width, int height, Component message, CallbackInfo ci) {
+        settingslocker$apply(message);
+    }
+
+    /** 切り替え式のボタンは、空の表示で作られてからラベルが入る */
+    @Inject(method = "setMessage", at = @At("TAIL"))
+    private void settingslocker$onSetMessage(Component message, CallbackInfo ci) {
+        if (settingslocker$key.isEmpty()) settingslocker$apply(message);
+    }
+
+    @Unique
+    private void settingslocker$apply(Component message) {
         String key = WidgetKeys.of(message);
         settingslocker$key = key;
         if (!WidgetKeys.isKeyBindScreen() && WidgetKeys.isLocked(key)) {

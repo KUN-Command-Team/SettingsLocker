@@ -44,7 +44,7 @@ public final class WidgetKeys {
 
     public static void copy(String key) {
         Minecraft minecraft = Minecraft.getInstance();
-        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BELL, 1.0f));
+        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BELL, 1.0f, 0.25f));
         minecraft.keyboardHandler.setClipboard(key);
     }
 }

@@ -3,7 +3,8 @@ package com.github.tacowasa059.settingslocker.mixin;
 import com.github.tacowasa059.settingslocker.client.ClientSettings;
 import com.github.tacowasa059.settingslocker.client.DebugLocks;
 import net.minecraft.client.gui.components.debug.DebugScreenEntryList;
-import net.minecraft.resources.Identifier;
+import net.minecraft.client.gui.components.debug.DebugScreenEntry;
+import net.minecraft.resources.ResourceKey;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -15,7 +16,7 @@ import java.util.List;
 
 @Mixin(DebugScreenEntryList.class)
 public abstract class DebugScreenEntryListMixin {
-    @Shadow @Final private List<Identifier> currentlyEnabled;
+    @Shadow @Final private List<ResourceKey<DebugScreenEntry>> currentlyEnabled;
     @Shadow private boolean isOverlayVisible;
 
     @Inject(method = "rebuildCurrentList", at = @At("TAIL"))

@@ -5,13 +5,15 @@ import com.github.tacowasa059.settingslocker.network.SyncAllMessage;
 import com.github.tacowasa059.settingslocker.network.SyncOneMessage;
 import com.github.tacowasa059.settingslocker.platform.Services;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -23,44 +25,45 @@ import java.util.Map;
 public final class LockCommands {
     private static final List<String> CATEGORIES = List.of("unlock", "key", "value", "active");
 
-    private static final SuggestionProvider<CommandSourceStack> CATEGORY = (context, builder) ->
-            SharedSuggestionProvider.suggest(CATEGORIES, builder);
+    private static final SuggestionProvider<CommandSourceStack> CATEGORY = SuggestionProviders.serverOnly((server, context, builder) ->
+            SuggestionContext.suggest(CATEGORIES, builder));
 
-    private static final SuggestionProvider<CommandSourceStack> PATH = (context, builder) ->
-            SharedSuggestionProvider.suggest(ServerSettings.data().pathsWith(StringArgumentType.getString(context, "category")), builder);
+    private static final SuggestionProvider<CommandSourceStack> PATH = SuggestionProviders.serverOnly((server, context, builder) ->
+            SuggestionContext.suggest(ServerSettings.data().pathsWith(StringArgument.getString(context, "category")), builder));
 
-    private static final SuggestionProvider<CommandSourceStack> VALUE = (context, builder) -> {
-        String category = StringArgumentType.getString(context, "category");
+    private static final SuggestionProvider<CommandSourceStack> VALUE = SuggestionProviders.serverOnly((server, context, builder) -> {
+        String category = StringArgument.getString(context, "category");
         if (category.equals("unlock") || category.equals("active")) {
-            return SharedSuggestionProvider.suggest(List.of("true", "false"), builder);
+            return SuggestionContext.suggest(List.of("true", "false"), builder);
         }
         if (category.equals("key")) {
-            return SharedSuggestionProvider.suggest(KeyNames.getShortNameSet(), builder);
+            return SuggestionContext.suggest(KeyNames.getShortNameSet(), builder);
         }
         return builder.buildFuture();
-    };
+    });
 
     private LockCommands() {
     }
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("locksettings")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                 .then(Commands.argument("targets", EntityArgument.players())
-                        .then(Commands.argument("category", StringArgumentType.word()).suggests(CATEGORY)
-                                .then(Commands.argument("path", StringArgumentType.word()).suggests(PATH)
-                                        .then(Commands.argument("value", StringArgumentType.word()).suggests(VALUE)
+                        .then(Commands.argument("category", StringArgument.word()).suggests(CATEGORY)
+                                .then(Commands.argument("path", StringArgument.word()).suggests(PATH)
+                                        .then(Commands.argument("value", StringArgument.word()).suggests(VALUE)
                                                 .executes(context -> change(context, EntityArgument.getPlayers(context, "targets"), false))))))
                 .then(Commands.literal("config")
                         .then(Commands.literal("reload").executes(LockCommands::reload))
                         .then(Commands.literal("get")
-                                .then(Commands.argument("key", StringArgumentType.word())
-                                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(ServerSettings.data().entries().keySet(), builder))
+                                .then(Commands.argument("key", StringArgument.word())
+                                        .suggests(SuggestionProviders.serverOnly((server, context, builder) ->
+                                                SuggestionContext.suggest(ServerSettings.data().entries().keySet(), builder)))
                                         .executes(LockCommands::get)))
                         .then(Commands.literal("set")
-                                .then(Commands.argument("category", StringArgumentType.word()).suggests(CATEGORY)
-                                        .then(Commands.argument("path", StringArgumentType.word()).suggests(PATH)
-                                                .then(Commands.argument("value", StringArgumentType.word()).suggests(VALUE)
+                                .then(Commands.argument("category", StringArgument.word()).suggests(CATEGORY)
+                                        .then(Commands.argument("path", StringArgument.word()).suggests(PATH)
+                                                .then(Commands.argument("value", StringArgument.word()).suggests(VALUE)
                                                         .executes(context -> change(context, context.getSource().getServer().getPlayerList().getPlayers(), true))))))
                         .then(Commands.literal("save").executes(LockCommands::save))));
     }
@@ -78,7 +81,7 @@ public final class LockCommands {
     }
 
     private static int get(CommandContext<CommandSourceStack> context) {
-        String key = StringArgumentType.getString(context, "key");
+        String key = StringArgument.getString(context, "key");
         Map<String, String> map = ServerSettings.data().get(key);
         String text = key + " : " + (map == null ? Map.of() : map);
         context.getSource().sendSuccess(() -> prefixed(" " + ChatFormatting.AQUA + text), false);
@@ -95,9 +98,9 @@ public final class LockCommands {
     }
 
     private static int change(CommandContext<CommandSourceStack> context, Collection<ServerPlayer> targets, boolean global) {
-        String category = StringArgumentType.getString(context, "category");
-        String path = StringArgumentType.getString(context, "path");
-        String raw = StringArgumentType.getString(context, "value");
+        String category = StringArgument.getString(context, "category");
+        String path = StringArgument.getString(context, "path");
+        String raw = StringArgument.getString(context, "value");
         String value = category.equalsIgnoreCase("key") && !KeyNames.hasKey(raw) ? "unknown" : raw;
 
         SyncOneMessage message = new SyncOneMessage(path, category, value);

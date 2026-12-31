@@ -504,7 +504,7 @@ public final class Scenario {
                     }
                 }
             }
-            keyPressMethod.invoke(h.mc.keyboardHandler, h.mc.getWindow().handle(), action, new KeyEvent(key, key == B ? 'b' : 0, modifiers));
+            keyPressMethod.invoke(h.mc.keyboardHandler, h.mc.getWindow().handle(), action, new KeyEvent(key, key == B ? 'b' : 0, modifiers, false));
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
@@ -765,7 +765,7 @@ public final class Scenario {
             net.minecraft.client.KeyMapping.resetMapping();
         });
         open(() -> new KeyBindsScreen(null, h.mc.options));
-        h.run(() -> ((net.minecraft.client.gui.components.Button) nested("controls.resetAll")).onPress(new KeyEvent(257, 0, 0)));
+        h.run(() -> ((net.minecraft.client.gui.components.Button) nested("controls.resetAll")).onPress(new KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_RETURN, 0, 0, false)));
         h.check("bypass: reset all really ran", () -> h.mc.options.keyDrop.saveString().equals("key.keyboard.q"),
                 () -> h.mc.options.keyDrop.saveString());
         value("bypass: reset all keys keeps the forced key", "jump=key.keyboard.j");
